@@ -30,12 +30,52 @@
   },
   "position_tolerance_deg": 1.5,
   "motion_timeout_ms": 400,
+  "limit_switches": {
+    "hdf_installed": [true, true, true, true],
+    "ld_installed": [true, true, true, true],
+    "expect_pressed_deg": 0.4,
+    "expect_released_deg": 3.0,
+    "debounce_ms": 30
+  },
+  "pitwall_alarms": {
+    "_WARNING": "SYNTHETIC alarm thresholds, picked so the 2026-07-13 Lot D log runs clean. NOT engine-team values.",
+    "coolant_temp_c": {
+      "high_warn": 100,
+      "high_alarm": 108,
+      "debounce_ms": 1000
+    },
+    "oil_pressure_kpa": {
+      "low_warn": 70,
+      "low_alarm": 35,
+      "min_rpm": 3000,
+      "debounce_ms": 500
+    },
+    "fuel_pressure_kpa": {
+      "low_warn": 260,
+      "low_alarm": 220,
+      "min_rpm": 1500,
+      "debounce_ms": 500
+    },
+    "lambda": {
+      "high_warn": 1.12,
+      "high_alarm": 1.16,
+      "min_rpm": 3000,
+      "debounce_ms": 500
+    },
+    "battery_v": {
+      "low_warn": 11.0,
+      "low_alarm": 10.5,
+      "min_rpm": 1500,
+      "debounce_ms": 2000
+    }
+  },
   "variable_aero_enabled": false,
 
   "plant": {
     "_WARNING": "Synthetic actuator model. Not bench-characterized.",
     "max_rate_dps": [200.0, 200.0, 150.0, 150.0],
     "command_delay_ms": [10, 10, 20, 20],
-    "initial_position_deg": [0.0, 0.0, 0.0, 0.0]
+    "initial_position_deg": [0.0, 0.0, 0.0, 0.0],
+    "limit_switch_trip_deg": [0.5, 0.5, 0.5, 0.5]
   }
 }

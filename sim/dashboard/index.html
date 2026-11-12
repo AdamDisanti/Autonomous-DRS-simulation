@@ -33,6 +33,8 @@ header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 7px 14px; }
 .seg button.on { background: var(--teal); color: #04121a; font-weight: 700; }
+button.mini { padding: 1px 8px; font-size: 10px; margin-left: 6px; }
+button.mini.on { background: var(--teal); color: #04121a; font-weight: 700; }
 .spacer { flex: 1; }
 .clock { font-variant-numeric: tabular-nums; color: var(--muted); }
 
@@ -162,26 +164,140 @@ canvas { width: 100%; height: 260px; display: block; }
 .log { max-height: 290px; overflow: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; }
 .log div { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 4px 2px; border-bottom: 1px solid var(--line); }
 .log b { font-weight: 700; } .log span.r { color: var(--muted); }
+
+/* ---------- tabs ---------- */
+[hidden] { display: none !important; }
+.tabs button { font-weight: 700; }
+
+/* ---------- pit wall ---------- */
+.p-link { grid-column: span 12; } .p-drive { grid-column: span 8; } .p-alerts { grid-column: span 4; }
+.p-engine { grid-column: span 7; } .p-tires { grid-column: span 5; }
+.p-drs { grid-column: span 5; } .p-map { grid-column: span 4; } .p-gg { grid-column: span 3; }
+.p-chart { grid-column: span 8; } .p-inject { grid-column: span 4; } .p-chan { grid-column: span 12; }
+@media (max-width: 1200px) {
+  .p-drive, .p-alerts, .p-engine, .p-tires, .p-drs, .p-chart, .p-inject { grid-column: span 12; }
+  .p-map, .p-gg { grid-column: span 6; }
+}
+@media (max-width: 700px) { .p-map, .p-gg { grid-column: span 12; } }
+.linkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.linkbar .grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.linkbar input[type=number] { width: 84px; }
+input[type=number], input[type=search] { font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; }
+.lamp { display: inline-flex; align-items: center; gap: 7px; font-weight: 800; font-size: 12px; letter-spacing: .05em; padding: 5px 11px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); }
+.lamp i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.lamp.live i { background: var(--good); box-shadow: 0 0 8px var(--good); } .lamp.stale i { background: var(--warn); } .lamp.lost i { background: var(--bad); animation: blink .6s steps(2) infinite; }
+.kv { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.kv b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.recbtn.on { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 700; }
+.replay { display: flex; align-items: center; gap: 10px; flex: 1 1 320px; min-width: 240px; font-size: 12px; color: var(--muted); }
+.replay .progress { flex: 1; margin: 0; }
+.srcnote { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.srcnote b { color: var(--ink); }
+.err { color: var(--bad); font-weight: 600; }
+
+.dash { display: grid; grid-template-columns: 1.25fr 1.6fr .7fr; gap: 12px; }
+@media (max-width: 900px) { .dash { grid-template-columns: 1fr 1fr; } }
+.dash > div { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.dash .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; display: flex; justify-content: space-between; gap: 6px; }
+.speedbig { font: 800 64px/1 sans-serif; font-variant-numeric: tabular-nums; }
+.speedbig small { font-size: 16px; color: var(--muted); font-weight: 700; margin-left: 4px; }
+.rpmbig { font: 800 34px/1.1 sans-serif; font-variant-numeric: tabular-nums; }
+.shift { display: grid; grid-template-columns: repeat(15, 1fr); gap: 3px; margin-top: 8px; }
+.shift i { height: 14px; border-radius: 3px; background: #1d2732; }
+.gearbig { font: 900 76px/1 sans-serif; text-align: center; }
+.pedals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 1.2fr; gap: 12px; margin-top: 12px; }
+.pedal .k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.pedal b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.bar.na { background: repeating-linear-gradient(45deg, #151c24 0 6px, #1b2430 6px 12px); }
+.tag { font-size: 9.5px; font-weight: 800; letter-spacing: .05em; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; white-space: nowrap; }
+.tag.live { color: var(--good); background: rgba(60,207,122,.12); }
+.tag.est { color: var(--teal); background: rgba(63,182,224,.14); }
+.tag.na { color: #6b788a; background: #1c242e; }
+.tag.stale, .tag.invalid, .tag.waiting { color: var(--warn); background: rgba(242,179,61,.14); }
+.tag.sus { color: var(--sw); background: rgba(194,123,255,.14); }
+.tag.mat { color: #8fb3ff; background: rgba(79,163,255,.16); }
+.tag.syn { color: var(--w24); background: rgba(255,157,46,.14); }
+.drsbadge { border-radius: 10px; padding: 8px; text-align: center; font: 800 15px/1.2 sans-serif; color: #04121a; }
+
+.alerts { display: flex; flex-direction: column; gap: 6px; max-height: 330px; overflow: auto; }
+.alert { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; padding: 8px 10px; border-radius: 9px; border: 1px solid; font-size: 13px; font-weight: 600; }
+.alert.alarm { color: #ffd9d6; border-color: rgba(255,90,79,.6); background: rgba(255,90,79,.13); }
+.alert.warn { color: #ffe7b5; border-color: rgba(242,179,61,.5); background: rgba(242,179,61,.09); }
+.alert.info { color: var(--muted); border-color: var(--line); background: var(--panel2); font-weight: 500; }
+.allclear { text-align: center; padding: 26px 10px; color: var(--good); font-weight: 700; border: 1px dashed rgba(60,207,122,.4); border-radius: 10px; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; transition: border-color .2s, background .2s; }
+.tile .top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.tile .val { font: 800 30px/1.15 sans-serif; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.tile .val small { font-size: 13px; color: var(--muted); font-weight: 700; margin-left: 3px; }
+.tile .sub { font-size: 11.5px; color: var(--muted); min-height: 16px; }
+.tile.na { opacity: .55; } .tile.na .val { color: #6b788a; }
+.tile.warn { border-color: var(--warn); background: rgba(242,179,61,.07); }
+.tile.alarm { border-color: var(--bad); background: rgba(255,90,79,.10); }
+.range { position: relative; height: 8px; border-radius: 5px; background: #0b0f14; margin: 8px 0 4px; overflow: hidden; }
+.range .z { position: absolute; top: 0; bottom: 0; }
+.range .m { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; border-radius: 2px; background: #fff; }
+
+#tiresvg { width: 100%; display: block; }
+.corner text { font-family: sans-serif; }
+
+.pdrs .chrow { display: grid; grid-template-columns: 82px 1fr 92px; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.pdrs .chrow:last-child { border-bottom: 0; }
+.travel { position: relative; height: 18px; border-radius: 6px; background: #0b0f14; }
+.travel .cmd { position: absolute; top: -3px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid #fff; margin-left: -6px; }
+.travel .pos { position: absolute; top: 3px; bottom: 3px; width: 6px; margin-left: -3px; border-radius: 3px; }
+.travel .end { position: absolute; top: 4px; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid; }
+.travel .lbl { position: absolute; top: 20px; font-size: 9px; font-weight: 800; color: var(--muted); }
+
+#mapcv, #ggcv { width: 100%; height: 280px; display: block; background: #0e141b; border-radius: 10px; }
+#pchart { height: 280px; }
+.injgrp { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; margin: 10px 0 2px; }
+.injgrp:first-of-type { margin-top: 0; }
+
+.chtools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.chtools input[type=search] { min-width: 220px; }
+.chtable { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.chtable table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.chtable th { position: sticky; top: 0; background: var(--panel2); text-align: left; font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 7px 10px; z-index: 1; }
+.chtable td { padding: 5px 10px; border-top: 1px solid var(--line); white-space: nowrap; }
+.chtable td.v { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+.chtable tr.grp td { background: #0f151c; color: var(--teal); font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.chtable td.cnote { white-space: normal; color: var(--muted); font-size: 11.5px; min-width: 260px; }
+.chtable code { font-size: 11.5px; color: #b8c4d2; }
 </style>
+<link rel="stylesheet" href="/static/actuators.css">
 </head>
 <body>
 <header>
   <div class="brand"><span class="num">39</span><div><h1>Active Aero Pit Wall</h1><small>UCF Knights Racing · DRS supervisor</small></div></div>
-  <span class="badge">SIMULATION · ARBITRARY VALUES</span>
-  <div class="seg" id="modeSeg">
+  <div class="seg tabs" id="tabSeg">
+    <button data-tab="sim">DRS simulator</button>
+    <button data-tab="act">Actuators</button>
+    <button data-tab="pit">Pit wall</button>
+  </div>
+  <span class="badge simonly">SIMULATION · ARBITRARY VALUES</span>
+  <div class="seg simonly" id="modeSeg">
     <button data-mode="manual">Manual drive</button>
     <button data-mode="lap">Autocross run</button>
   </div>
-  <button id="playBtn" title="Pause / resume (space)">Pause</button>
-  <select id="speedSel" title="Playback speed">
+  <button id="playBtn" class="simonly" title="Pause / resume (space)">Pause</button>
+  <select id="speedSel" class="simonly" title="Playback speed">
     <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
   </select>
-  <button id="restartBtn" title="Power-cycle the simulated car">Restart</button>
+  <button id="restartBtn" class="simonly" title="Power-cycle the simulated car">Restart</button>
+  <span class="badge pitonly" id="pitBadge" hidden>MOCK ESP32</span>
+  <div class="seg pitonly" id="unitSeg" title="Display units" hidden>
+    <button data-units="metric">Metric</button>
+    <button data-units="us">US</button>
+  </div>
   <span class="spacer"></span>
-  <span class="clock" id="clock">t = 0.00 s</span>
+  <span class="clock simonly" id="clock">t = 0.00 s</span>
+  <span class="clock pitonly" id="pitClock" hidden>—</span>
 </header>
 
-<main>
+<main id="viewSim">
   <!-- CAR -->
   <section class="card c-car">
     <h2>Car · component layout &amp; wiring <span id="carTag">side view, not to scale</span></h2>
@@ -297,6 +413,162 @@ canvas { width: 100%; height: 260px; display: block; }
   </section>
 </main>
 
+<main id="viewAct" hidden><!-- built by actuators.js --></main>
+
+<main id="viewPit" hidden>
+  <div class="note p-link" id="staleServer" hidden style="font-size:13px;margin:0">
+    <b>The dashboard server is older than this page.</b> Close the Terminal window running the dashboard and start it
+    again (double-click <b>start-mac.command</b> / <b>start-windows.bat</b>, or run <code>python3 aero.py</code>), then reload.
+  </div>
+  <!-- CONNECTION -->
+  <section class="card p-link">
+    <h2>Connection <span>MoTeC → CAN → ESP32 → this laptop</span></h2>
+    <div class="linkbar">
+      <div class="seg" id="srcSeg">
+        <button data-src="mock" title="Mock ESP32 replaying a real MoTeC log on this laptop">MoTeC replay</button>
+        <button data-src="matlab" title="Mock ESP32 replaying a MATLAB lap-sim run: every sensor populated (calculated / synthetic, nothing measured)">MATLAB sim</button>
+        <button data-src="serial" title="ESP32 plugged in over USB">USB serial</button>
+        <button data-src="udp" title="ESP32 sending over Wi-Fi">Wi-Fi (UDP)</button>
+      </div>
+      <div class="grp" id="matlabGrp" hidden>
+        <select id="runSel" title="MATLAB lap-sim run (car_data/matlab_simulated/)"></select>
+      </div>
+      <div class="grp" id="serialGrp" hidden>
+        <select id="portSel"><option value="">— pick a port —</option></select>
+        <button id="portRefresh" title="Rescan serial ports">↻</button>
+        <button class="primary" id="serialGo">Connect</button>
+      </div>
+      <div class="grp" id="udpGrp" hidden>
+        <label>port <input type="number" id="udpPort" min="1024" max="65535"></label>
+        <button class="primary" id="udpGo">Listen</button>
+      </div>
+      <span class="lamp" id="lamp"><i></i><span>WAITING</span></span>
+      <div class="kv" id="linkKv"></div>
+      <span class="spacer"></span>
+      <button class="recbtn" id="recBtn" title="Record every received frame to CSV">● Record</button>
+    </div>
+    <div class="linkbar" id="replayRow" style="margin-top:10px">
+      <button id="pPlay" class="primary" title="Start / pause / resume the replay (space)">▶ Start</button>
+      <button id="pReset" title="Back to the beginning: fresh ESP32 and supervisor at t = 0, waiting for Start">⟲ Reset to start</button>
+      <select id="pSpeed" title="Replay speed">
+        <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+      </select>
+      <div class="replay"><span id="replayT">0.0 s</span><div class="progress"><i id="replayBar"></i></div><span id="replayDur">—</span></div>
+    </div>
+    <div class="srcnote" id="srcNote"></div>
+  </section>
+
+  <!-- DRIVER -->
+  <section class="card p-drive">
+    <h2>Driver <span id="driveTag">50 Hz</span></h2>
+    <div class="dash">
+      <div>
+        <div class="k"><span>Speed</span><span class="tag live" id="spdTag">FL wheel</span></div>
+        <div class="speedbig" id="pSpeedV">—</div>
+        <div class="kv" style="margin-top:6px"><span>GPS <b id="pGps">—</b></span></div>
+      </div>
+      <div>
+        <div class="k"><span>Engine speed</span><span id="rpmLim"></span></div>
+        <div class="rpmbig" id="pRpm">—</div>
+        <div class="shift" id="shift"></div>
+      </div>
+      <div><div class="k"><span>Gear</span></div><div class="gearbig" id="pGear">—</div></div>
+    </div>
+    <div class="pedals">
+      <div class="pedal"><div class="k">Throttle pedal</div><b id="pThr">—</b><div class="bar"><i id="pThrBar" style="background:var(--good)"></i></div>
+        <div class="kv" style="margin-top:4px"><span>plate <b id="pPlate">—</b></span></div></div>
+      <div class="pedal"><div class="k">Brake front</div><b id="pBrkF">—</b><div class="bar" id="pBrkFBox"><i id="pBrkFBar" style="background:var(--bad)"></i></div>
+        <div class="kv" style="margin-top:4px" id="pBrkFNote"></div></div>
+      <div class="pedal"><div class="k">Brake rear</div><b id="pBrkR">—</b><div class="bar" id="pBrkRBox"><i id="pBrkRBar" style="background:var(--bad)"></i></div></div>
+      <div class="pedal" style="display:flex;gap:10px;align-items:center">
+        <svg viewBox="-24 -24 48 48" width="52" height="52"><g id="pWheel"><circle r="20" fill="none" stroke="#c9d3de" stroke-width="4"/><path d="M-20 0 H-6 M6 0 H20 M0 6 V20" stroke="#c9d3de" stroke-width="4"/><circle r="6" fill="#c9d3de"/><rect x="-2" y="-22" width="4" height="7" fill="var(--bad)"/></g></svg>
+        <div><div class="k">Steering</div><b id="pSteer">—</b><div id="pSteerTag"></div></div>
+      </div>
+    </div>
+    <div style="margin-top:12px" class="drsbadge" id="pDrsBadge">DRS —</div>
+  </section>
+
+  <!-- ALERTS -->
+  <section class="card p-alerts">
+    <h2>Alerts <span id="alertCount"></span></h2>
+    <div class="alerts" id="alerts"></div>
+  </section>
+
+  <!-- ENGINE -->
+  <section class="card p-engine">
+    <h2>Engine <span>M150 ECU · bar = range, coloured zones = alarm limits</span></h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="facts" id="engExtra" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
+  </section>
+
+  <!-- TIRES -->
+  <section class="card p-tires">
+    <h2>Tires &amp; wheels <span>temp · pressure · wheel speed</span></h2>
+    <svg id="tiresvg" viewBox="0 0 400 330"></svg>
+  </section>
+
+  <!-- DRS -->
+  <section class="card p-drs pdrs">
+    <h2>Active aero <span><a href="#" id="toSim" style="color:var(--teal)">open DRS simulator ↗</a></span></h2>
+    <div class="statebig" id="pState"><div class="name" id="pStName">—</div><div class="sub" id="pStSub"></div><div class="why" id="pStWhy">—</div></div>
+    <div class="facts">
+      <div class="fact"><div class="k">Aero target</div><div class="v" id="pfTarget">—</div></div>
+      <div class="fact"><div class="k">Wing position</div><div class="v" id="pfConf">—</div></div>
+      <div class="fact"><div class="k">Actuator power</div><div class="v" id="pfPower">—</div></div>
+      <div class="fact"><div class="k">Driver inhibit</div><div class="v" id="pfInh">—</div></div>
+    </div>
+    <div class="slider" style="margin-top:12px">
+      <div class="top"><b>DRS opens above</b><output id="ldOut">—</output></div>
+      <input type="range" id="ldSpeed" step="1">
+      <small id="ldNote"></small>
+      <div style="margin-top:4px"><button id="ldReset" style="padding:3px 9px;font-size:11.5px">Reset to config</button></div>
+    </div>
+    <div id="pChans" style="margin-top:10px"></div>
+    <div class="chips" id="pChips"></div>
+  </section>
+
+  <!-- MAP -->
+  <section class="card p-map">
+    <h2>Track map <span>GPS · north up<button id="satBtn" class="mini" title="Satellite imagery under the GPS trace (Esri World Imagery, cached for offline use)">Satellite</button></span></h2>
+    <canvas id="mapcv"></canvas>
+  </section>
+
+  <!-- G-G -->
+  <section class="card p-gg">
+    <h2>G-G <span id="ggVal">—</span></h2>
+    <canvas id="ggcv"></canvas>
+  </section>
+
+  <!-- CHART -->
+  <section class="card p-chart">
+    <h2>Last 30 s <span>DRS state band · speed · throttle / rear brake · rpm</span></h2>
+    <canvas id="pchart"></canvas>
+  </section>
+
+  <!-- INJECTIONS -->
+  <section class="card p-inject">
+    <h2>Test injections <span>mock ESP32 only</span></h2>
+    <div class="note" id="injNote" hidden>Injections only work with the <b>Mock ESP32</b> source.</div>
+    <div id="injList"></div>
+    <div class="btnrow">
+      <button class="primary" id="pFaultReset" title="Deliberate reset of latched DRS faults">DRS fault reset</button>
+      <button id="pClear">Clear all</button>
+      <button id="pReboot" title="Power-cycle the mock ESP32">Reboot ESP32</button>
+    </div>
+  </section>
+
+  <!-- ALL CHANNELS -->
+  <section class="card p-chan">
+    <h2>All channels <span id="chanCount"></span></h2>
+    <div class="chtools">
+      <input type="search" id="chanFilter" placeholder="Filter channels…">
+      <label><input type="checkbox" id="chanHideNa"> hide channels with no sensor</label>
+      <span style="margin-left:auto"><span class="tag live">live</span> on the car · <span class="tag est">estimate</span> computed, not measured · <span class="tag sus">suspect</span> decode looks wrong · <span class="tag na">no sensor</span> not fitted / no data · <span class="tag mat">matlab</span> lap-sim output · <span class="tag syn">synthetic</span> made-up model</span>
+    </div>
+    <div class="chtable"><table><thead><tr><th>Channel</th><th style="text-align:right">Value</th><th>Unit</th><th>Status</th><th>Age</th><th>Rate</th><th>MoTeC channel</th><th>Notes</th></tr></thead><tbody id="chanBody"></tbody></table></div>
+  </section>
+</main>
+
 <script>
 /* ======================================================================
    Static definitions
@@ -357,7 +629,11 @@ const ACT_INFO = {
   REAR_MAIN:   { name: "Rear wing flap",   hw: "BLDC + gearbox · CAN" },
   REAR_AUX:    { name: "Rear aux flap",    hw: "BLDC + gearbox · CAN" },
 };
-const FAULT_LABELS = { jammed: "Jam", sensor_failed: "Sensor fail", comms_lost: "Comms lost", supply_lost: "Branch power" };
+const FAULT_LABELS = {
+  jammed: "Jam", sensor_failed: "Sensor fail", comms_lost: "Comms lost", supply_lost: "Branch power",
+  hdf_switch_stuck_released: "HDF switch dead", hdf_switch_stuck_pressed: "HDF switch stuck",
+  ld_switch_stuck_released: "LD switch dead", ld_switch_stuck_pressed: "LD switch stuck",
+};
 const SHORT = { FRONT_LEFT: "FL", FRONT_RIGHT: "FR", REAR_MAIN: "RR", REAR_AUX: "R2" };
 const ICON = { CONFIRMED: "✔", IN_MOTION: "↻", REQUESTED: "↻", UNCONFIRMED: "✖", UNKNOWN: "?", NOT_COMMANDED: "–" };
 const STATUS_COLOR = { CONFIRMED: "--good", IN_MOTION: "--warn", REQUESTED: "--warn", UNCONFIRMED: "--bad", UNKNOWN: "--bad", NOT_COMMANDED: "--muted" };
@@ -799,6 +1075,8 @@ function buildActs(s) {
         ${arc(ld / maxDeg - 0.04, Math.min(1, ld / maxDeg + 0.04), css("--s-ld"), 12)}
         <text x="${hx}" y="${hy + 4}" fill="${css("--s-hdf")}" font-size="9" font-weight="800" text-anchor="middle">HDF</text>
         <text x="${lx}" y="${ly}" fill="${css("--s-ld")}" font-size="9" font-weight="800" text-anchor="middle">LD</text>
+        <circle id="lsH_${ch}" cx="${hx}" cy="${hy + 12}" r="3.5" stroke="${css("--s-hdf")}" stroke-width="1"><title>HDF limit switch</title></circle>
+        <circle id="lsL_${ch}" cx="${lx}" cy="${ly - 13}" r="3.5" stroke="${css("--s-ld")}" stroke-width="1"><title>LD limit switch</title></circle>
         <path id="cmdMk_${ch}" d="M0 -6 L5 4 L-5 4 Z" fill="#fff"/>
         <line id="needle_${ch}" x1="${GA.cx}" y1="${GA.cy}" x2="${GA.cx}" y2="${GA.cy - GA.r + 8}" stroke="var(--ch${i})" stroke-width="4" stroke-linecap="round"/>
         <circle cx="${GA.cx}" cy="${GA.cy}" r="6" fill="#c9d3de"/>
@@ -831,6 +1109,15 @@ function renderActs(s) {
       mk.setAttribute("transform", `translate(${x} ${y}) rotate(${-90 + 180 * cmd / maxDeg})`);
     }
     $("gval_" + ch).textContent = sensor == null ? "NO SENSOR" : `${sensor.toFixed(1)}°`;
+    // limit switch lights: filled = pressed; red ring = switch disagrees with the output sensor
+    const lsBad = r[ch + "_ls_check"] !== "OK" || r[ch + "_ls_fault"] !== "OK";
+    [["lsH_", "_ls_hdf", "--s-hdf"], ["lsL_", "_ls_ld", "--s-ld"]].forEach(([id, key, col]) => {
+      const dot = $(id + ch);
+      dot.setAttribute("fill", r[ch + key] ? css(col) : "none");
+      dot.setAttribute("stroke", lsBad ? css("--bad") : css(col));
+    });
+    $("lsH_" + ch).querySelector("title").textContent = `HDF limit switch: ${r[ch + "_ls_hdf"] ? "pressed" : "released"} · check ${r[ch + "_ls_check"]}`;
+    $("lsL_" + ch).querySelector("title").textContent = `LD limit switch: ${r[ch + "_ls_ld"] ? "pressed" : "released"} · check ${r[ch + "_ls_check"]}`;
     document.querySelectorAll(`#acts input[data-ch="${ch}"]`).forEach(inp => {
       if (document.activeElement !== inp) inp.checked = s.plant_faults[ch][inp.dataset.fault];
     });
@@ -875,10 +1162,7 @@ function renderHud(s) {
   drs.style.color = "#04121a";
 }
 function renderHeader(s) {
-  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === s.mode));
-  $("playBtn").textContent = s.paused ? "▶ Resume" : "❚❚ Pause";
-  if (document.activeElement !== $("speedSel")) $("speedSel").value = String(s.speed);
-  $("clock").textContent = `t = ${(s.row.t_ms / 1000).toFixed(2)} s`;
+  syncHeader({ mode: s.mode, paused: s.paused, speed: s.speed, t_ms: s.row.t_ms });
 }
 function drawChart(s) {
   const cv = $("chart"), dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
@@ -944,6 +1228,15 @@ function render(s) {
   const r = s.row, entered = s.transitions[0];
   if (entered) $("fTime").textContent = `${((r.t_ms - entered.t_ms) / 1000).toFixed(1)} s`;
 }
+// Header controls are shared by the DRS simulator and Actuators tabs (same simulation).
+let H = { mode: "manual", paused: false };
+function syncHeader(h) {
+  H = h;
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === h.mode));
+  $("playBtn").textContent = h.paused ? "▶ Resume" : "❚❚ Pause";
+  if (document.activeElement !== $("speedSel")) $("speedSel").value = String(h.speed);
+  $("clock").textContent = `t = ${(h.t_ms / 1000).toFixed(2)} s`;
+}
 async function poll() {
   try {
     const s = await (await fetch("/api/state")).json();
@@ -960,9 +1253,9 @@ async function poll() {
 
 document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => post("/api/mode", { mode: b.dataset.mode }));
 $("startLap").onclick = $("againLap").onclick = () => post("/api/mode", { mode: "lap" });
-$("restartBtn").onclick = () => post("/api/mode", { mode: S ? S.mode : "manual" });
+$("restartBtn").onclick = () => post("/api/mode", { mode: H.mode });
 $("restartService").onclick = () => post("/api/mode", { mode: "manual", service_mode: true });
-$("playBtn").onclick = () => post("/api/playback", { paused: !(S && S.paused) });
+$("playBtn").onclick = () => post("/api/playback", { paused: !H.paused });
 $("speedSel").onchange = e => post("/api/playback", { speed: +e.target.value });
 $("manual_inhibit").onchange = e => control({ manual_inhibit: e.target.checked });
 $("power_cut").onchange = e => control({ actuator_power: !e.target.checked });
@@ -974,12 +1267,598 @@ $("faultReset").onclick = () => control({ fault_reset: true });
 $("clearAll").onclick = () => control({ clear_injections: true });
 $("serviceExit").onclick = () => control({ service_exit: true });
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !["INPUT", "SELECT", "BUTTON"].includes(document.activeElement.tagName)) { e.preventDefault(); $("playBtn").click(); }
-  if (e.key === "i" && document.activeElement.tagName !== "INPUT") $("manual_inhibit").click();
+  if (e.code === "Space" && !["INPUT", "SELECT", "BUTTON"].includes(document.activeElement.tagName)) {
+    e.preventDefault(); (P.tab === "pit" ? $("pPlay") : $("playBtn")).click();
+  }
+  if (e.key === "i" && P.tab === "sim" && document.activeElement.tagName !== "INPUT") $("manual_inhibit").click();
 });
-setInterval(poll, 100);
-poll();
-requestAnimationFrame(animate);
+
+/* ======================================================================
+   Pit wall: live telemetry from the ESP32 (mock, USB serial or Wi-Fi)
+   ====================================================================== */
+const PIT_API = 5;  // must match API_VERSION in sim/pitwall/service.py
+const P = { cat: null, byKey: {}, s: null, built: false, units: "metric", tab: "sim", srcUi: null,
+            ld: { dragging: false, pending: null, at: 0 } };  // DRS speed slider: don't overwrite it while in use
+try { P.units = localStorage.getItem("pit.units") || "metric"; P.tab = localStorage.getItem("tab") || "sim"; } catch (e) { /* storage blocked */ }
+if (location.hash === "#pit") P.tab = "pit";
+if (location.hash === "#sim") P.tab = "sim";
+if (location.hash === "#act") P.tab = "act";
+
+const ENGINE_TILES = ["coolant_temp_c", "oil_temp_c", "oil_pressure_kpa", "fuel_pressure_kpa", "lambda", "battery_v"];
+const INJ_GROUPS = [
+  ["ESP32 → laptop link", ["link_down", "packet_loss", "corrupt_bytes"]],
+  ["Vehicle CAN", ["motec_can_silent"]],
+  ["Engine", ["low_oil_pressure", "coolant_overheat", "lean_mixture", "low_fuel_pressure"]],
+  ["Active aero", ["manual_inhibit", "actuator_power_cut", "rear_jam"]],
+];
+const CORNERS = [["fl", "Front left"], ["fr", "Front right"], ["rl", "Rear left"], ["rr", "Rear right"]];
+const STOICH_GASOLINE = 14.7;
+
+function conv(unit, v) {
+  if (P.units === "us") {
+    if (unit === "km/h") return [v == null ? null : v / 1.609344, "mph"];
+    if (unit === "degC") return [v == null ? null : v * 1.8 + 32, "°F"];
+    if (unit === "kPa") return [v == null ? null : v / 6.894757, "psi"];
+  }
+  return [v, { degC: "°C", deg: "°", "deg/s": "°/s" }[unit] ?? unit];
+}
+function fmt(key, v) {
+  const c = P.byKey[key], [x, u] = conv(c.unit, v);
+  const dec = c.unit === "kPa" && P.units === "us" ? 1 : c.decimals;
+  return { text: x == null ? "—" : x.toFixed(dec), unit: u };
+}
+function fmtBrake(v) {  // brake pressure reads better in bar (metric) / psi (US)
+  if (v == null) return "—";
+  return P.units === "us" ? `${(v / 6.894757).toFixed(0)} psi` : `${(v / 100).toFixed(1)} bar`;
+}
+const ent = key => P.s && P.s.values[key];
+const val = key => { const e = ent(key); return e && e.st === "OK" ? e.v : null; };
+const isReplay = kind => kind === "mock" || kind === "matlab";
+const PROV_TAG = { matlab: ["mat", "matlab"], synthetic: ["syn", "synthetic"] };
+const PROV_TIP = { matlab: "Calculated by the MATLAB lap sim (or from it by simple geometry). Not measured.",
+                   synthetic: "The lap sim doesn't model this sensor: a simple made-up model stands in. Arbitrary numbers." };
+function srcTag(c, e) {
+  const prov = P.s && P.s.mock && P.s.mock.provenance && P.s.mock.provenance[c.key];
+  if (prov && e && e.st === "OK") return PROV_TAG[prov];
+  if (prov && e && e.st === "STALE") return ["stale", "stale"];
+  if (c.source === "no_sensor" || c.source === "motec_dead" || (e && e.st === "NO_SENSOR")) return ["na", "no sensor"];
+  if (!e || e.st === "NOT_RECEIVED") return ["waiting", "waiting"];
+  if (e.st === "STALE") return ["stale", "stale"];
+  if (e.st === "INVALID") return ["invalid", "invalid"];
+  if (c.source === "derived") return ["est", "estimate"];
+  if (c.source === "motec_suspect") return ["sus", "suspect"];
+  return ["live", "live"];
+}
+const tagHtml = ([cls, txt], title = "") => `<span class="tag ${cls}" title="${title}">${txt}</span>`;
+const tagTip = c => (P.s && P.s.mock && P.s.mock.provenance && PROV_TIP[P.s.mock.provenance[c.key]]) || c.note;
+async function pitPost(body) {
+  await fetch("/api/pitwall/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  pollPit();
+}
+
+/* ---------- tabs ---------- */
+function setTab(t) {
+  P.tab = t;
+  $("viewSim").hidden = t !== "sim";
+  $("viewAct").hidden = t !== "act";
+  $("viewPit").hidden = t !== "pit";
+  document.querySelectorAll(".simonly").forEach(e => e.hidden = t === "pit");
+  document.querySelectorAll(".pitonly").forEach(e => e.hidden = t !== "pit");
+  document.querySelectorAll("#tabSeg button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  try { localStorage.setItem("tab", t); } catch (e) { /* storage blocked */ }
+  history.replaceState(null, "", "#" + t);
+  ({ pit: pollPit, act: pollAct, sim: poll })[t]();
+}
+document.querySelectorAll("#tabSeg button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+$("toSim").onclick = e => { e.preventDefault(); setTab("sim"); window.scrollTo(0, 0); };
+function setUnits(u) {
+  P.units = u;
+  try { localStorage.setItem("pit.units", u); } catch (e) { /* storage blocked */ }
+  document.querySelectorAll("#unitSeg button").forEach(b => b.classList.toggle("on", b.dataset.units === u));
+  if (P.built) buildTiles();
+  if (P.s) renderPit(P.s);
+}
+document.querySelectorAll("#unitSeg button").forEach(b => b.onclick = () => setUnits(b.dataset.units));
+
+/* ---------- one-time build ---------- */
+function buildPit(cat) {
+  P.cat = cat;
+  cat.channels.forEach(c => P.byKey[c.key] = c);
+  $("shift").innerHTML = Array.from({ length: 15 }, () => "<i></i>").join("");
+  $("udpPort").value = cat.udp_port;
+  buildTiles(); buildTires(); buildInjections(cat); buildChanTable(cat);
+  setUnits(P.units);
+  P.built = true;
+}
+function buildTiles() {
+  $("tiles").innerHTML = ENGINE_TILES.map(k => {
+    const c = P.byKey[k];
+    return `<div class="tile" id="tile_${k}"><div class="top"><span>${c.label}</span><span id="ttag_${k}"></span></div>
+      <div class="val" id="tval_${k}">—</div><div class="range" id="trng_${k}"></div><div class="sub" id="tsub_${k}"></div></div>`;
+  }).join("");
+  for (const k of ENGINE_TILES) {  // alarm zones on the range bar, in canonical units
+    const c = P.byKey[k], a = P.cat.alarms[k] || {}, span = c.hi - c.lo, pct = v => Math.max(0, Math.min(100, (v - c.lo) / span * 100));
+    let z = "";
+    if (a.low_alarm != null) z += `<i class="z" style="left:0;width:${pct(a.low_alarm)}%;background:rgba(255,90,79,.55)"></i>`;
+    if (a.low_warn != null) z += `<i class="z" style="left:${pct(a.low_alarm ?? c.lo)}%;width:${pct(a.low_warn) - pct(a.low_alarm ?? c.lo)}%;background:rgba(242,179,61,.45)"></i>`;
+    if (a.high_warn != null) z += `<i class="z" style="left:${pct(a.high_warn)}%;width:${pct(a.high_alarm ?? c.hi) - pct(a.high_warn)}%;background:rgba(242,179,61,.45)"></i>`;
+    if (a.high_alarm != null) z += `<i class="z" style="left:${pct(a.high_alarm)}%;right:0;background:rgba(255,90,79,.55)"></i>`;
+    $("trng_" + k).innerHTML = z + `<i class="m" id="tmk_${k}" style="display:none"></i>`;
+  }
+}
+function buildTires() {
+  const s = $("tiresvg"), car = `
+    <rect x="160" y="40" width="80" height="250" rx="30" fill="#18212b" stroke="#3a4554"/>
+    <path d="M200 40 L200 18" stroke="#3a4554" stroke-width="3"/><text x="200" y="12" fill="#8b98a9" font-size="10" text-anchor="middle" font-weight="700">FRONT</text>`;
+  const pos = { fl: [118, 55, "start", 8], fr: [252, 55, "end", 392], rl: [118, 215, "start", 8], rr: [252, 215, "end", 392] };
+  let g = car;
+  for (const [c] of CORNERS) {
+    const [wx, wy, anchor, tx] = pos[c];
+    g += `<g class="corner"><rect id="tw_${c}" x="${wx}" y="${wy}" width="30" height="60" rx="7" fill="#232c37" stroke="#4a5768"/>
+      <text x="${tx}" y="${wy + 6}" fill="#8b98a9" font-size="10" font-weight="800" text-anchor="${anchor}">${c.toUpperCase()}</text>
+      <text id="tt_${c}" x="${tx}" y="${wy + 26}" fill="#e6edf3" font-size="17" font-weight="800" text-anchor="${anchor}">—</text>
+      <text id="tp_${c}" x="${tx}" y="${wy + 44}" fill="#e6edf3" font-size="13" font-weight="700" text-anchor="${anchor}">—</text>
+      <text id="tsp_${c}" x="${tx}" y="${wy + 62}" fill="#8b98a9" font-size="12" font-weight="700" text-anchor="${anchor}">—</text>
+      <text id="tna_${c}" x="${tx}" y="${wy + 78}" fill="#6b788a" font-size="9.5" text-anchor="${anchor}"></text></g>`;
+  }
+  g += `<text x="200" y="318" fill="#6b788a" font-size="10" text-anchor="middle">temp · pressure · wheel speed</text>`;
+  s.innerHTML = g;
+}
+function buildInjections(cat) {
+  $("injList").innerHTML = INJ_GROUPS.map(([title, keys]) =>
+    `<div class="injgrp">${title}</div>` + keys.map(k =>
+      `<label class="switch"><span>${cat.injections[k]}</span><input type="checkbox" data-inj="${k}"></label>`).join("")).join("");
+  $("injList").addEventListener("change", e => {
+    if (e.target.dataset.inj) pitPost({ inject: { [e.target.dataset.inj]: e.target.checked } });
+  });
+}
+function buildChanTable(cat) {
+  let html = "", grp = null;
+  for (const c of cat.channels) {
+    if (c.group !== grp) { grp = c.group; html += `<tr class="grp" data-grp="${grp}"><td colspan="8">${grp}</td></tr>`; }
+    html += `<tr id="cr_${c.key}" data-key="${c.key}" data-text="${(c.label + " " + c.key + " " + (c.motec || "")).toLowerCase()}">
+      <td>${c.label}</td><td class="v" id="cv_${c.key}">—</td><td id="cu_${c.key}"></td><td id="cs_${c.key}"></td>
+      <td id="ca_${c.key}"></td><td>${c.rate_hz} Hz</td><td>${c.motec ? `<code>${c.motec}</code>` : ""}</td><td class="cnote">${c.note}</td></tr>`;
+  }
+  $("chanBody").innerHTML = html;
+  $("chanCount").textContent = `${cat.channels.length} channels in the catalog`;
+  const apply = () => {
+    const q = $("chanFilter").value.trim().toLowerCase(), hideNa = $("chanHideNa").checked;
+    const shown = {};
+    document.querySelectorAll("#chanBody tr[data-key]").forEach(tr => {
+      const c = P.byKey[tr.dataset.key];
+      const na = srcTag(c, ent(c.key))[0] === "na";
+      const vis = (!q || tr.dataset.text.includes(q)) && !(hideNa && na);
+      tr.hidden = !vis;
+      if (vis) shown[c.group] = true;
+    });
+    document.querySelectorAll("#chanBody tr.grp").forEach(tr => tr.hidden = !shown[tr.dataset.grp]);
+  };
+  P.applyChanFilter = apply;
+  $("chanFilter").oninput = apply;
+  $("chanHideNa").onchange = apply;
+}
+
+/* ---------- render ---------- */
+function renderLink(s) {
+  const L = s.link, kind = s.source.kind, mock = s.mock;
+  if (P.srcUi == null) P.srcUi = kind;
+  document.querySelectorAll("#srcSeg button").forEach(b => b.classList.toggle("on", b.dataset.src === P.srcUi));
+  $("serialGrp").hidden = P.srcUi !== "serial";
+  $("matlabGrp").hidden = P.srcUi !== "matlab";
+  const runs = P.cat.matlab_runs || [], rs = $("runSel");
+  if (rs.options.length !== runs.length) rs.innerHTML = runs.length ? runs.map(r => `<option value="${r}">${r}</option>`).join("") : `<option value="">no MATLAB runs in car_data/</option>`;
+  if (s.source.run && document.activeElement !== rs) rs.value = s.source.run;
+  $("udpGrp").hidden = P.srcUi !== "udp";
+  $("replayRow").hidden = !isReplay(kind);
+  const lamp = $("lamp"), ready = isReplay(kind) && !s.started, paused = isReplay(kind) && s.started && s.paused;
+  lamp.className = "lamp " + (ready ? "waiting" : paused ? "stale" : L.state);
+  lamp.querySelector("span").textContent = ready ? "READY" : paused ? "PAUSED" :
+    { live: "LIVE", stale: "STALE", lost: "LINK LOST", waiting: "WAITING" }[L.state];
+  $("linkKv").innerHTML = [
+    `<span><b>${L.fps}</b> frames/s</span>`, `<span><b>${L.loss_pct}%</b> lost</span>`,
+    `<span><b>${L.bad_frames}</b> corrupt</span>`, `<span>age <b>${L.age_ms ?? "—"} ms</b></span>`,
+    `<span>ESP32 up <b>${L.esp_t_s.toFixed(0)} s</b></span>`, `<span><b>${L.restarts}</b> restarts</span>`,
+  ].join("");
+  const rec = s.recording, rb = $("recBtn");
+  rb.classList.toggle("on", rec.on);
+  rb.textContent = rec.on ? `■ Stop · ${rec.seconds} s` : "● Record";
+  let note = ready ? `<b style="color:var(--teal)">Ready at t = 0.</b> Set the DRS opening speed and any test injections, then press <b>▶ Start</b>. · ` : "";
+  note += kind === "matlab" && mock
+    ? `Replaying the <b>MATLAB lap sim</b>: ${mock.source_label}. <span class="tag mat">matlab</span> channels come from the lap sim; ` +
+      `<span class="tag syn">synthetic</span> channels are simple made-up models for sensors the lap sim doesn't calculate (engine temps and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS position). DRS runs in the C supervisor.`
+    : kind === "mock"
+    ? (mock && mock.real_log ? `Replaying <b>real MoTeC data</b>: ${mock.source_label}. Steering and yaw rate are estimates; DRS runs in the C supervisor with synthetic thresholds.`
+                             : `<b>${mock ? mock.source_label : "Starting mock…"}</b>`)
+    : kind === "serial" ? `Listening on USB serial <b>${s.source.port}</b> at ${P.cat.baud} baud.`
+    : `Listening for Wi-Fi frames on UDP port <b>${s.source.port}</b> (all network interfaces).`;
+  if (rec.on) note += ` · Recording to <b>${rec.file}</b> (${rec.rows} rows)`;
+  else if (rec.file) note += ` · Last recording: <b>${rec.file}</b>`;
+  if (s.source.error) note += ` <span class="err">${s.source.error}</span>`;
+  $("srcNote").innerHTML = note;
+  if (mock) {
+    $("pPlay").textContent = !s.started ? "▶ Start" : s.paused ? "▶ Resume" : "❚❚ Pause";
+    $("pPlay").classList.toggle("primary", !s.started || s.paused);
+    if (document.activeElement !== $("pSpeed")) $("pSpeed").value = String(s.speed);
+    $("replayT").textContent = `${mock.replay_t.toFixed(1)} s`;
+    $("replayDur").textContent = `${mock.duration_s.toFixed(1)} s${mock.loops ? ` · loop ${mock.loops + 1}` : ""}`;
+    $("replayBar").style.width = `${100 * mock.replay_t / mock.duration_s}%`;
+  }
+  const badge = $("pitBadge");
+  const sim = isReplay(kind) || L.simulated;
+  badge.textContent = kind === "matlab" ? "MOCK ESP32 · MATLAB SIM (CALCULATED)" : sim ? (mock && mock.real_log ? "MOCK ESP32 · REAL MOTEC REPLAY" : "MOCK ESP32 · SYNTHETIC") : "LIVE · CAR";
+  badge.style.background = sim ? "" : css("--good");
+  $("pitClock").textContent = L.frames ? `ESP32 t = ${L.esp_t_s.toFixed(2)} s` : "no data yet";
+  document.querySelectorAll("#injList input").forEach(i => {
+    i.disabled = !isReplay(kind);
+    if (mock && document.activeElement !== i) i.checked = !!mock.injections[i.dataset.inj];
+  });
+  $("injNote").hidden = isReplay(kind);
+  ["pFaultReset", "pClear", "pReboot"].forEach(id => $(id).disabled = !isReplay(kind));
+}
+function renderDriver(s) {
+  const sp = fmt("speed_kmh", val("speed_kmh"));
+  $("pSpeedV").innerHTML = `${sp.text === "—" ? "—" : (+sp.text).toFixed(0)}<small>${sp.unit}</small>`;
+  const st0 = srcTag(P.byKey.speed_kmh, ent("speed_kmh"));
+  $("spdTag").className = "tag " + (st0[0] === "mat" ? "mat" : "live");
+  $("spdTag").textContent = st0[0] === "mat" ? "matlab" : "FL wheel";
+  $("pSteerTag").innerHTML = tagHtml(srcTag(P.byKey.steering_deg, ent("steering_deg")),
+    P.s.source.kind === "matlab" ? tagTip(P.byKey.steering_deg) : "No steering sensor on the car: estimated from lateral g and speed");
+  const g = fmt("gps_speed_kmh", val("gps_speed_kmh"));
+  $("pGps").textContent = g.text === "—" ? "—" : `${(+g.text).toFixed(0)} ${g.unit}`;
+  const rpm = val("rpm");
+  $("pRpm").textContent = rpm == null ? "—" : `${Math.round(rpm).toLocaleString()} rpm`;
+  const lit = rpm == null ? 0 : Math.round(Math.min(1, rpm / 14000) * 15);
+  [...$("shift").children].forEach((e, i) => e.style.background = i < lit ? (i < 8 ? css("--good") : i < 12 ? css("--warn") : css("--bad")) : "#1d2732");
+  const gear = val("gear");
+  $("pGear").textContent = gear == null ? "—" : gear < 0 ? "?" : gear === 0 ? "N" : Math.round(gear);
+  $("pGear").title = gear != null && gear < 0 ? `raw gear code ${gear} (undocumented)` : "";
+  const thr = val("throttle_pedal_pct"), plate = val("throttle_pos_pct");
+  $("pThr").textContent = thr == null ? "—" : `${thr.toFixed(0)}%`;
+  $("pThrBar").style.width = `${thr ?? 0}%`;
+  $("pPlate").textContent = plate == null ? "—" : `${plate.toFixed(0)}%`;
+  for (const [k, box, bar, txt] of [["brake_front_kpa", "pBrkFBox", "pBrkFBar", "pBrkF"], ["brake_rear_kpa", "pBrkRBox", "pBrkRBar", "pBrkR"]]) {
+    const c = P.byKey[k], na = srcTag(c, ent(k))[0] === "na", v = val(k);
+    $(box).classList.toggle("na", na);
+    $(txt).textContent = na ? "no sensor" : fmtBrake(v);
+    $(bar).style.width = na || v == null ? "0" : `${Math.min(100, v / c.hi * 100)}%`;
+  }
+  const bf = srcTag(P.byKey.brake_front_kpa, ent("brake_front_kpa"));
+  $("pBrkFNote").innerHTML = bf[0] === "na" ? "not fitted on the car" : tagHtml(bf, tagTip(P.byKey.brake_front_kpa));
+  const st = val("steering_deg");
+  $("pSteer").textContent = st == null ? "—" : `${st.toFixed(0)}°`;
+  $("pWheel").setAttribute("transform", `rotate(${st == null ? 0 : Math.max(-130, Math.min(130, -st))})`);
+  const d = s.drs, b = $("pDrsBadge");
+  if (!d) { b.textContent = "DRS — no data"; b.style.background = "#2a2f36"; }
+  else {
+    const open = d.state === "REDUCED_DRAG";
+    b.textContent = open ? "DRS OPEN" : d.target === "HDF" ? `DRS CLOSED · ${STATES[d.state].short}` : `DRS IDLE · ${STATES[d.state].short}`;
+    b.style.background = css(open ? "--s-ld" : STATES[d.state].color);
+  }
+}
+function renderAlerts(s) {
+  const a = s.alerts, icon = { alarm: "⛔", warn: "⚠", info: "ℹ" };
+  const n = { alarm: 0, warn: 0, info: 0 };
+  a.forEach(x => n[x.level]++);
+  $("alertCount").textContent = `${n.alarm} alarm · ${n.warn} warning · ${n.info} info`;
+  if (!s.link.frames) {
+    const msg = isReplay(s.source.kind) && !s.started ? "Press ▶ Start to begin the replay" : "Waiting for data from the ESP32…";
+    $("alerts").innerHTML = `<div class="allclear" style="color:var(--muted);border-color:var(--line)">${msg}</div>`;
+    return;
+  }
+  const real = a.filter(x => x.level !== "info");
+  $("alerts").innerHTML = (real.length ? "" : `<div class="allclear">✔ All systems normal</div>`) +
+    a.map(x => `<div class="alert ${x.level}"><span>${icon[x.level]}</span><span>${x.text}${x.value != null ? ` <small>(${fmtAlertVal(x)})</small>` : ""}</span></div>`).join("");
+}
+function fmtAlertVal(x) { const f = fmt(x.key, x.value); return `${f.text} ${f.unit}`; }
+function renderTiles(s) {
+  const lvl = {};
+  s.alerts.forEach(a => { if (!lvl[a.key] || a.level === "alarm") lvl[a.key] = a.level; });
+  for (const k of ENGINE_TILES) {
+    const c = P.byKey[k], e = ent(k), v = val(k), tag = srcTag(c, e), t = $("tile_" + k);
+    t.className = "tile" + (tag[0] === "na" ? " na" : "") + (lvl[k] === "alarm" ? " alarm" : lvl[k] === "warn" ? " warn" : "");
+    $("ttag_" + k).innerHTML = tagHtml(tag, tagTip(c));
+    const f = fmt(k, v);
+    $("tval_" + k).innerHTML = tag[0] === "na" ? "no sensor" : `${f.text}<small>${f.unit}</small>`;
+    const mk = $("tmk_" + k);
+    if (v == null) mk.style.display = "none";
+    else { mk.style.display = ""; mk.style.left = `${Math.max(0, Math.min(100, (v - c.lo) / (c.hi - c.lo) * 100))}%`; }
+    let sub = "";
+    if (tag[0] === "na") sub = c.note;
+    else if (k === "lambda") {
+      const aim = val("lambda_aim");
+      sub = v == null ? (e && e.st === "INVALID" ? "sensor warming up" : "") :
+        `AFR ${(v * STOICH_GASOLINE).toFixed(1)} (gasoline) · aim λ ${aim == null ? "—" : aim.toFixed(2)}`;
+    } else {
+      const a = P.cat.alarms[k] || {}, parts = [];
+      const lim = n => { const x = fmt(k, a[n]); return `${x.text} ${x.unit}`; };
+      if (a.low_alarm != null) parts.push(`alarm < ${lim("low_alarm")}`);
+      if (a.high_alarm != null) parts.push(`alarm > ${lim("high_alarm")}`);
+      if (a.min_rpm != null) parts.push(`above ${a.min_rpm} rpm`);
+      sub = parts.length ? parts.join(" · ") : "no alarm limits set (TBD)";
+    }
+    $("tsub_" + k).textContent = sub;
+  }
+  $("engExtra").innerHTML = ["map_kpa", "ign_timing_deg", "inj_duty_pct", "fuel_trim_pct"].map(k => {
+    const f = fmt(k, val(k));
+    return `<div class="fact"><div class="k">${P.byKey[k].label}</div><div class="v">${f.text} ${f.unit}</div></div>`;
+  }).join("");
+}
+function tempColor(tc) {  // blue cold -> green -> red hot (display only)
+  if (tc == null) return "#232c37";
+  const x = Math.max(0, Math.min(1, (tc - 30) / 80));
+  return `hsl(${220 - 220 * x} 70% 45%)`;
+}
+function renderTires() {
+  for (const [c] of CORNERS) {
+    const tk = `tire_temp_${c}`, pk = `tire_press_${c}`, wk = `wheel_speed_${c}_kmh`;
+    const tv = val(tk), pv = val(pk), wv = val(wk), tna = srcTag(P.byKey[tk], ent(tk))[0] === "na", wna = srcTag(P.byKey[wk], ent(wk))[0] === "na";
+    const ft = fmt(tk, tv), fp = fmt(pk, pv), fw = fmt(wk, wv);
+    $("tt_" + c).textContent = tna ? "— temp" : `${ft.text}${ft.unit}`;
+    $("tp_" + c).textContent = srcTag(P.byKey[pk], ent(pk))[0] === "na" ? "— pressure" : `${fp.text} ${fp.unit}`;
+    $("tsp_" + c).textContent = wna ? "— speed" : `${(+fw.text).toFixed(0)} ${fw.unit}`;
+    $("tsp_" + c).setAttribute("fill", wna ? "#6b788a" : "#e6edf3");
+    const ttag = srcTag(P.byKey[tk], ent(tk))[0];
+    $("tna_" + c).textContent = tna && wna ? "no sensors fitted" : tna ? "no tire sensor" : ttag === "syn" ? "synthetic tire model" : "";
+    $("tw_" + c).setAttribute("fill", tempColor(tv));
+  }
+}
+function speedText(kmh) { const [v, u] = conv("km/h", kmh); return `${v.toFixed(0)} ${u}`; }
+function renderLdSlider(s) {
+  const m = s.mock && s.mock.ld_entry_kmh != null ? s.mock : null, sl = $("ldSpeed"), [lo, hi] = P.cat.ld_entry_kmh_range || [15, 120];
+  sl.disabled = $("ldReset").disabled = !m;
+  if (s.mock && !m) { $("ldOut").textContent = "—"; $("ldNote").textContent = "Restart the dashboard server to use this slider."; return; }
+  if (!m) { $("ldOut").textContent = "set on the ESP32"; $("ldNote").textContent = "Adjustable with the MoTeC replay or MATLAB sim sources only."; return; }
+  sl.min = lo; sl.max = hi;
+  const ld = P.ld, server = Math.round(m.ld_entry_kmh);
+  if (ld.pending != null && (server === ld.pending || performance.now() - ld.at > 3000)) ld.pending = null;
+  if (!ld.dragging && ld.pending == null) sl.value = server;
+  const entry = +sl.value, exit = entry - (m.ld_entry_kmh - m.ld_exit_kmh);
+  $("ldOut").textContent = speedText(entry);
+  $("ldNote").textContent = `Closes again below ${speedText(Math.max(0, exit))}. Also needs throttle ≥ ${m.ld_entry_throttle_pct.toFixed(0)}% ` +
+    `(stays open ≥ ${m.ld_exit_throttle_pct.toFixed(0)}%) and no braking or cornering. Replay sources only · synthetic test value.`;
+}
+function renderPitDrs(s) {
+  renderLdSlider(s);
+  const d = s.drs;
+  if (!d) { $("pStName").textContent = "No DRS data"; $("pStWhy").textContent = "Waiting for the ESP32"; $("pState").style.background = "#2a2f36"; return; }
+  const st = STATES[d.state];
+  $("pState").style.background = css(st.color);
+  $("pStName").textContent = st.short;
+  $("pStSub").textContent = st.sub;
+  $("pStWhy").textContent = WHY[d.reason] || d.reason;
+  $("pfTarget").textContent = d.target === "NONE" ? "none (outputs off)" : d.target === "HDF" ? "High downforce" : "Low drag";
+  $("pfConf").innerHTML = d.target === "NONE" ? "not commanded" : d.output_confirmed ? `<span style="color:var(--good)">✔ confirmed</span>` : `<span style="color:var(--warn)">not confirmed</span>`;
+  $("pfPower").innerHTML = d.actuator_power ? "on" : `<span style="color:var(--bad)">CUT</span>`;
+  $("pfInh").innerHTML = d.manual_inhibit ? `<span style="color:var(--s-inh)">ON</span>` : "off";
+  const aero = P.cat.aero;
+  $("pChans").innerHTML = d.channels.map((c, i) => {
+    const hdf = aero.hdf_position_deg[i], ld = aero.ld_position_deg[i], f = v => Math.max(0, Math.min(100, (v - hdf) / (ld - hdf) * 100));
+    const lsBad = c.ls_check !== "OK" || c.ls_fault !== "OK";
+    const dot = (on, left, col) => `<i class="end" style="left:${left};border-color:${lsBad ? css("--bad") : col};background:${on ? col : "transparent"}"></i>`;
+    return `<div class="chrow"><b style="color:var(--ch${i})">${ACT_INFO[c.name].name.replace(" flap", "")}</b>
+      <div class="travel" title="HDF ← → LD · ▼ command · bar = output sensor · dots = limit switches">
+        ${dot(c.ls_hdf, "-14px", css("--s-hdf"))}${dot(c.ls_ld, "calc(100% + 4px)", css("--s-ld"))}
+        ${c.cmd == null ? "" : `<i class="cmd" style="left:${f(c.cmd)}%"></i>`}
+        ${c.sensor == null ? "" : `<i class="pos" style="left:${f(c.sensor)}%;background:var(--ch${i})"></i>`}
+      </div>
+      <span class="pill" style="background:${css(STATUS_COLOR[c.status] || "--muted")};text-align:center">${c.status.replace("_", " ")}</span></div>`;
+  }).join("");
+  const chips = [];
+  d.latched_faults.forEach(f => chips.push(["bad", f.replace(/_/g, " ") + " · latched"]));
+  d.active_faults.filter(f => !d.latched_faults.includes(f)).forEach(f => chips.push(["bad", f.replace(/_/g, " ")]));
+  d.inhibit.forEach(f => chips.push(["warn", "inhibit: " + f.replace(/_/g, " ").toLowerCase()]));
+  d.channels.filter(c => c.ls_fault !== "OK").forEach(c => chips.push(["bad", `${SHORT[c.name]} limit switch: ${c.ls_fault.replace(/_/g, " ").toLowerCase()}`]));
+  if (!chips.length) chips.push(["ok", "no faults"]);
+  $("pChips").innerHTML = chips.map(([k, t]) => `<span class="chip ${k}">${t}</span>`).join("");
+}
+function canvasCtx(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const SAT = { on: true, imgs: new Map() };  // satellite imagery under the GPS trace
+try { SAT.on = localStorage.getItem("pit.sat") !== "off"; } catch (e) { /* storage blocked */ }
+function setSat(on) {
+  SAT.on = on;
+  try { localStorage.setItem("pit.sat", on ? "on" : "off"); } catch (e) { /* storage blocked */ }
+  $("satBtn").classList.toggle("on", on);
+  if (P.s) drawMap(P.s);
+}
+$("satBtn").onclick = () => setSat(!SAT.on);
+$("satBtn").classList.toggle("on", SAT.on);
+const TILE = 256, TILE_MAX_Z = 19, M_PER_PX0 = 156543.034;  // Web Mercator; metres per pixel at zoom 0 (equator)
+const merc = ([la, lo]) => [(lo + 180) / 360 * TILE, (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * TILE];
+function tileImg(z, x, y) {  // served (and cached on disk) by the dashboard server
+  const k = `${z}/${x}/${y}`;
+  let im = SAT.imgs.get(k);
+  if (!im) {
+    im = new Image();
+    im.onload = () => { if (P.s) drawMap(P.s); };
+    im.onerror = () => setTimeout(() => SAT.imgs.delete(k), 30000);  // retry later (e.g. back online)
+    im.src = `/api/tiles/${k}`;
+    SAT.imgs.set(k, im);
+    if (SAT.imgs.size > 400) SAT.imgs.delete(SAT.imgs.keys().next().value);
+  }
+  return im;
+}
+function drawMap(s) {
+  const [g, w, h] = canvasCtx($("mapcv")), pts = s.gps;
+  const synthetic = !!(s.mock && s.mock.provenance && s.mock.provenance.gps_lat === "synthetic");
+  const sat = SAT.on && !synthetic;
+  g.font = "11px sans-serif";
+  if (pts.length < 2) { g.fillStyle = "#8b98a9"; g.fillText("Waiting for GPS…", 14, 22); return; }
+  const xy = pts.map(merc), mpp0 = M_PER_PX0 * Math.cos(pts[0][0] * Math.PI / 180);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  xy.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+  const minExt = 20 / mpp0, pad = 18;  // never zoom in past ~20 m across
+  const sc = Math.min((w - 2 * pad) / Math.max(x1 - x0, minExt), (h - 2 * pad) / Math.max(y1 - y0, minExt));
+  const ox = (w - (x1 - x0) * sc) / 2, oy = (h - (y1 - y0) * sc) / 2;
+  const P2 = ([x, y]) => [ox + (x - x0) * sc, oy + (y - y0) * sc];
+  if (sat) {
+    const z = Math.max(0, Math.min(TILE_MAX_Z, Math.round(Math.log2(sc * (window.devicePixelRatio || 1)))));
+    const n = 2 ** z, ts = TILE / n;
+    const tx0 = Math.floor((x0 - ox / sc) / ts), tx1 = Math.floor((x0 + (w - ox) / sc) / ts);
+    const ty0 = Math.floor((y0 - oy / sc) / ts), ty1 = Math.floor((y0 + (h - oy) / sc) / ts);
+    for (let ty = Math.max(0, ty0); ty <= Math.min(n - 1, ty1); ty++)
+      for (let tx = Math.max(0, tx0); tx <= Math.min(n - 1, tx1); tx++) {
+        const im = tileImg(z, tx, ty);
+        if (im.complete && im.naturalWidth) { const [a, b] = P2([tx * ts, ty * ts]); g.drawImage(im, a, b, ts * sc + 0.5, ts * sc + 0.5); }
+      }
+    g.fillStyle = "rgba(8,12,18,0.3)"; g.fillRect(0, 0, w, h);  // dim so the trace stands out
+  }
+  const ink = sat ? "#e6edf3" : "#8b98a9";
+  g.strokeStyle = sat ? "rgba(255,255,255,0.5)" : "#3a4554"; g.lineWidth = sat ? 3 : 5; g.lineJoin = "round"; g.beginPath();
+  xy.forEach((p, i) => { const [a, b] = P2(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
+  g.strokeStyle = css("--teal"); g.lineWidth = sat ? 2.5 : 2; g.beginPath();
+  xy.slice(-150).forEach((p, i) => { const [a, b] = P2(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
+  const [cx, cy] = P2(xy[xy.length - 1]), hd = (val("gps_heading_deg") ?? 0) * Math.PI / 180;
+  g.save(); g.translate(cx, cy); g.rotate(hd);
+  g.fillStyle = "#fff"; g.beginPath(); g.moveTo(0, -10); g.lineTo(6, 6); g.lineTo(-6, 6); g.closePath(); g.fill(); g.restore();
+  const m = 50, bar = m * sc / mpp0;
+  g.strokeStyle = ink; g.lineWidth = 2; g.beginPath(); g.moveTo(12, h - 12); g.lineTo(12 + bar, h - 12); g.stroke();
+  g.fillStyle = ink; g.fillText(`${m} m`, 16 + bar, h - 8);
+  g.fillText("N ↑", w - 30, 18);
+  if (sat) {
+    g.font = "9px sans-serif"; g.textAlign = "right"; g.fillStyle = "rgba(230,237,243,0.75)";
+    g.fillText("Imagery © Esri, Maxar, Earthstar Geographics", w - 6, h - 6); g.textAlign = "left";
+  } else if (SAT.on && synthetic) {
+    g.fillStyle = "#8b98a9"; g.fillText("Satellite off: MATLAB GPS is placed at a made-up spot", 12, 18);
+  }
+}
+function drawGG(s) {
+  const [g, w, h] = canvasCtx($("ggcv")), cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 14, gmax = 2;
+  g.strokeStyle = "#253140"; g.fillStyle = "#6b788a"; g.font = "10px sans-serif"; g.lineWidth = 1;
+  for (const r of [0.5, 1, 1.5, 2]) { g.beginPath(); g.arc(cx, cy, R * r / gmax, 0, 2 * Math.PI); g.stroke(); g.fillText(`${r}g`, cx + 3, cy - R * r / gmax + 11); }
+  g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+  g.fillText("accel", cx + 4, cy - R + 2); g.fillText("brake", cx + 4, cy + R - 2); g.fillText("lateral", cx + R - 34, cy - 4);
+  const tr = s.gg;
+  tr.forEach(([la, lo], i) => {
+    g.fillStyle = `rgba(63,182,224,${0.1 + 0.6 * i / tr.length})`;
+    g.beginPath(); g.arc(cx + la / gmax * R, cy - lo / gmax * R, 2.2, 0, 2 * Math.PI); g.fill();
+  });
+  const la = val("g_lat"), lo = val("g_long");
+  if (la != null && lo != null) {
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(cx + la / gmax * R, cy - lo / gmax * R, 5.5, 0, 2 * Math.PI); g.fill();
+    $("ggVal").textContent = `lat ${la.toFixed(2)} g · long ${lo.toFixed(2)} g · combined ${Math.hypot(la, lo).toFixed(2)} g`;
+  }
+}
+function drawPitChart(s) {
+  const [g, w, h] = canvasCtx($("pchart")), hist = s.history;
+  if (hist.length < 2) return;
+  const tEnd = hist[hist.length - 1].t, tStart = tEnd - 30, left = 44, right = 8, band = 14;
+  const x = t => left + (t - tStart) / 30 * (w - left - right);
+  const top1 = band + 8, h1 = (h - top1) * 0.58, top2 = top1 + h1 + 14, h2 = h - top2 - 14;
+  for (let i = 0; i < hist.length; i++) {
+    const a = hist[i], b = hist[i + 1];
+    g.fillStyle = a.state ? css(STATES[a.state].color) : "#2a2f36";
+    g.fillRect(x(a.t), 0, Math.max(1, x(b ? b.t : tEnd) - x(a.t)) + 0.6, band);
+  }
+  const area = (key, scale, color) => {
+    g.fillStyle = color; g.beginPath(); g.moveTo(x(hist[0].t), top1 + h1);
+    hist.forEach(p => g.lineTo(x(p.t), top1 + h1 - Math.min(1, (p[key] ?? 0) / scale) * h1));
+    g.lineTo(x(tEnd), top1 + h1); g.fill();
+  };
+  area("throttle", 100, "rgba(60,207,122,.18)");
+  area("brake", P.byKey.brake_rear_kpa.hi, "rgba(255,90,79,.35)");
+  const line = (key, top, hh, scale, color) => {
+    g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); let pen = false;
+    hist.forEach(p => { const v = p[key]; if (v == null) { pen = false; return; } const yy = top + hh - Math.min(1, v / scale) * hh; pen ? g.lineTo(x(p.t), yy) : g.moveTo(x(p.t), yy); pen = true; });
+    g.stroke();
+  };
+  if (s.mock && s.mock.ld_entry_kmh != null) {  // DRS open / close speeds
+    g.setLineDash([6, 5]); g.lineWidth = 1.2;
+    for (const [v, col] of [[s.mock.ld_entry_kmh, css("--s-ld")], [s.mock.ld_exit_kmh, "rgba(60,207,122,.45)"]]) {
+      const yy = top1 + h1 - Math.min(1, v / 140) * h1;
+      g.strokeStyle = col; g.beginPath(); g.moveTo(left, yy); g.lineTo(w - right, yy); g.stroke();
+    }
+    g.setLineDash([]);
+    g.fillStyle = css("--s-ld"); g.font = "10px sans-serif";
+    g.fillText(`DRS opens ${speedText(s.mock.ld_entry_kmh)}`, w - 120, top1 + h1 - Math.min(1, s.mock.ld_entry_kmh / 140) * h1 - 4);
+  }
+  line("speed", top1, h1, 140, "#e6edf3");
+  line("rpm", top2, h2, 14000, css("--warn"));
+  g.fillStyle = "#8b98a9"; g.font = "10px sans-serif";
+  const [vmax, vu] = conv("km/h", 140);
+  g.fillText("speed", 2, top1 + 10); g.fillText(`${vmax.toFixed(0)} ${vu}`, 2, top1 + 22);
+  g.fillText("rpm", 2, top2 + 10); g.fillText("14k", 2, top2 + 22);
+  g.fillText("-30 s", left, h - 2); g.fillText("now", w - 26, h - 2);
+}
+function renderChanTable(s) {
+  if ($("chanHideNa").checked && P.applyChanFilter) P.applyChanFilter();  // "no sensor" depends on the source
+  let live = 0;
+  for (const c of P.cat.channels) {
+    const e = s.values[c.key], tag = srcTag(c, e);
+    if (["live", "est", "mat", "syn"].includes(tag[0])) live++;
+    const tr = $("cr_" + c.key);
+    if (tr.hidden) continue;
+    const f = e && e.v != null ? fmt(c.key, e.v) : { text: "—", unit: conv(c.unit, null)[1] };
+    $("cv_" + c.key).textContent = f.text;
+    $("cu_" + c.key).textContent = f.unit;
+    $("cs_" + c.key).innerHTML = tagHtml(tag, tagTip(c));
+    $("ca_" + c.key).textContent = e ? `${e.age_ms} ms` : "";
+  }
+  $("chanCount").textContent = `${live} of ${P.cat.channels.length} channels with data`;
+}
+function renderPit(s) {
+  $("staleServer").hidden = (P.cat.api_version || 1) >= PIT_API;
+  // Each panel renders on its own: one failing panel must not blank the rest of the pit wall.
+  for (const f of [renderLink, renderDriver, renderAlerts, renderTiles, renderTires, renderPitDrs, drawMap, drawGG, drawPitChart, renderChanTable]) {
+    try { f(s); } catch (e) { console.error(`pit wall: ${f.name} failed`, e); }
+  }
+}
+async function pollPit() {
+  try {
+    if (!P.built) buildPit(await (await fetch("/api/pitwall/catalog")).json());
+    P.s = await (await fetch("/api/pitwall/state")).json();
+    renderPit(P.s);
+  } catch (e) { console.warn(e); }
+}
+async function refreshPorts() {
+  const ports = await (await fetch("/api/pitwall/ports")).json(), sel = $("portSel"), cur = sel.value;
+  sel.innerHTML = `<option value="">${ports.length ? "— pick a port —" : "no serial ports found"}</option>` +
+    ports.map(p => `<option value="${p.device}">${p.device}${p.description ? " · " + p.description : ""}</option>`).join("");
+  sel.value = cur;
+}
+document.querySelectorAll("#srcSeg button").forEach(b => b.onclick = () => {
+  P.srcUi = b.dataset.src;
+  if (P.srcUi === "mock") pitPost({ source: "mock" });
+  if (P.srcUi === "matlab") pitPost({ source: "matlab", run: $("runSel").value || undefined });
+  if (P.srcUi === "serial") refreshPorts();
+  if (P.s) renderLink(P.s);
+});
+$("portRefresh").onclick = refreshPorts;
+$("runSel").onchange = e => pitPost({ source: "matlab", run: e.target.value });
+$("serialGo").onclick = () => pitPost({ source: "serial", port: $("portSel").value });
+$("udpGo").onclick = () => pitPost({ source: "udp", port: +$("udpPort").value });
+$("recBtn").onclick = () => pitPost({ record: !(P.s && P.s.recording.on) });
+$("pPlay").onclick = () => pitPost(P.s && !P.s.started ? { start: true } : { paused: !(P.s && P.s.paused) });
+$("pSpeed").onchange = e => pitPost({ speed: +e.target.value });
+$("pFaultReset").onclick = () => pitPost({ fault_reset: true });
+$("pClear").onclick = () => pitPost({ clear_injections: true });
+$("pReboot").onclick = () => pitPost({ reboot: true });
+$("pReset").onclick = () => pitPost({ reset: true });
+for (const ev of ["pointerdown", "touchstart", "mousedown"]) $("ldSpeed").addEventListener(ev, () => { P.ld.dragging = true; });
+$("ldSpeed").oninput = () => { P.ld.pending = +$("ldSpeed").value; P.ld.at = performance.now(); if (P.s) renderLdSlider(P.s); };
+$("ldSpeed").onchange = e => {
+  P.ld.dragging = false;
+  P.ld.pending = +e.target.value; P.ld.at = performance.now();
+  pitPost({ ld_entry_kmh: +e.target.value });
+};
+for (const ev of ["pointerup", "touchend", "mouseup"]) document.addEventListener(ev, () => { P.ld.dragging = false; });
+$("ldReset").onclick = () => { P.ld.pending = null; pitPost({ ld_entry_kmh: Math.round(P.cat.ld_entry_kmh_default) }); };
+
+// Start once actuators.js (loaded after this script) has defined pollAct.
+window.addEventListener("DOMContentLoaded", () => {
+  if (!["sim", "act", "pit"].includes(P.tab)) P.tab = "sim";
+  setTab(P.tab);
+  setInterval(() => ({ pit: pollPit, act: pollAct, sim: poll })[P.tab](), 100);
+  requestAnimationFrame(animate);
+});
 </script>
+<script src="/static/actuators.js"></script>
 </body>
 </html>

@@ -13,8 +13,8 @@ from __future__ import annotations
 import math
 import random
 
-from .core import (CHANNELS, FAULTS, MAX_CHANNELS, POS_STATUS, REASONS, SIGNAL_STATUS, SIGNALS,
-                   STATES, TARGETS, Inputs, Output, Supervisor, config_from_dict, fault_names,
+from .core import (CHANNELS, FAULTS, LS_CHECK, MAX_CHANNELS, POS_STATUS, REASONS, SIGNAL_STATUS,
+                   SIGNALS, STATES, TARGETS, Inputs, Output, Supervisor, config_from_dict, fault_names,
                    inhibit_names)
 from .plant import ChannelPlant
 
@@ -35,8 +35,13 @@ class Sim:
         rates = plant_cfg.get("max_rate_dps", [150.0] * MAX_CHANNELS)
         delays = plant_cfg.get("command_delay_ms", [10] * MAX_CHANNELS)
         init = plant_cfg.get("initial_position_deg", [0.0] * MAX_CHANNELS)
+        trip = plant_cfg.get("limit_switch_trip_deg", [0.5] * MAX_CHANNELS)
+        ch_cfg = config.get("channels", {})
+        hdf_ends = ch_cfg.get("hdf_position_deg") or [0.0] * MAX_CHANNELS
+        ld_ends = ch_cfg.get("ld_position_deg") or [25.0] * MAX_CHANNELS
         self.plants = [
-            ChannelPlant(CHANNELS[i], position_deg=init[i], max_rate_dps=rates[i], command_delay_ms=delays[i])
+            ChannelPlant(CHANNELS[i], position_deg=init[i], max_rate_dps=rates[i], command_delay_ms=delays[i],
+                         hdf_end_deg=hdf_ends[i], ld_end_deg=ld_ends[i], limit_switch_trip_deg=trip[i])
             for i in range(MAX_CHANNELS)
         ]
 
@@ -82,6 +87,14 @@ class Sim:
                 raise KeyError(f"unknown signal {k!r}; expected one of {SIGNALS}")
             self.vehicle[k] = float(v)
 
+    def update_config(self, config: dict) -> bool:
+        """Change thresholds on the running supervisor (state kept). False if the C core refuses."""
+        cfg = config_from_dict(config)
+        if not self.sup.update_config(cfg):
+            return False
+        self.config, self.cfg = config, cfg
+        return True
+
     # ------------------------------------------------------------ stepping
     def step(self) -> Output:
         self.now += self.tick_ms
@@ -114,6 +127,8 @@ class Sim:
             inp.channel[i].measured_output_deg = meas
             inp.channel[i].output_sensor_ok = ok
             inp.channel[i].comms_ok = not (p.comms_lost or p.supply_lost)
+            # Placeholder: switches read on supervisor GPIO, so they work without actuator power/comms.
+            inp.channel[i].limit_hdf_pressed, inp.channel[i].limit_ld_pressed = p.limit_switches()
 
         if not self.controller_dead or self.out is None:
             self.out = self.sup.tick(inp, now32)
@@ -170,6 +185,10 @@ class Sim:
             r[f"{ch}_true_pos"] = self.plants[i].position_deg  # sim-only ground truth
             r[f"{ch}_sensor"] = fb.measured_output_deg if fb.output_sensor_ok else math.nan
             r[f"{ch}_status"] = POS_STATUS[o.channel_status[i]]
+            r[f"{ch}_ls_hdf"] = bool(fb.limit_hdf_pressed)
+            r[f"{ch}_ls_ld"] = bool(fb.limit_ld_pressed)
+            r[f"{ch}_ls_check"] = LS_CHECK[o.ls_check[i]]
+            r[f"{ch}_ls_fault"] = LS_CHECK[o.ls_fault_cause[i]]
         return r
 
 

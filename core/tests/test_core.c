@@ -45,6 +45,9 @@ static void synthetic_config(aero_config_t *c)
     }
     c->position_tolerance_deg = 1.0f;
     c->motion_timeout_ms = 300;
+    c->ls_expect_pressed_deg = 0.5f;
+    c->ls_expect_released_deg = 3.0f;
+    c->ls_debounce_ms = 20;
 }
 
 static void set_inputs(aero_inputs_t *in, uint32_t t, float speed, float throttle, float brake)
@@ -73,6 +76,10 @@ int main(void)
     /* TBD config refuses to leave POWER_ON_INIT. */
     aero_config_init_tbd(&cfg);
     CHECK(!aero_config_is_complete(&cfg));
+    synthetic_config(&cfg);
+    cfg.ls_debounce_ms = AERO_TBD_MS; /* installed switches need their windows set */
+    CHECK(!aero_config_is_complete(&cfg));
+    aero_config_init_tbd(&cfg);
     aero_init(&sup, &cfg, 0);
     in.actuator_supply_good = true;
     out = aero_tick(&sup, &in, 5);
@@ -87,6 +94,7 @@ int main(void)
         in.channel[i].output_sensor_ok = true;
         in.channel[i].comms_ok = true;
         in.channel[i].measured_output_deg = 0.0f;
+        in.channel[i].limit_hdf_pressed = true; /* sitting at the HDF end */
     }
     for (t = 5; t <= 100; t += 5) {
         set_inputs(&in, t, 10.0f, 0.2f, 0.0f);
@@ -106,6 +114,30 @@ int main(void)
     out = aero_tick(&sup, &in, t);
     CHECK(out->state == AERO_STATE_HIGH_DOWNFORCE);
     CHECK(out->reason == AERO_REASON_STABILITY_BRAKING);
+
+    /* HDF switch reads released while the output sensor sits at HDF. */
+    in.channel[AERO_CH_REAR_MAIN].limit_hdf_pressed = false;
+    for (t += 5; t <= 260; t += 5) {
+        set_inputs(&in, t, 30.0f, 1.0f, 10.0f);
+        out = aero_tick(&sup, &in, t);
+    }
+    CHECK(out->channel_status[AERO_CH_REAR_MAIN] != AERO_POS_CONFIRMED);
+    CHECK((out->latched_faults & AERO_FAULT_LIMIT_SWITCH) != 0u);
+    CHECK(out->ls_fault_cause[AERO_CH_REAR_MAIN] == AERO_LS_NOT_PRESSED_AT_END);
+    CHECK(out->state == AERO_STATE_COMMANDED_FALLBACK);
+
+    /* Runtime threshold update keeps state; incomplete configs are refused. */
+    {
+        aero_config_t c2 = cfg;
+        aero_state_t before = out->state;
+        c2.ld_entry_speed_mps = 15.0f;
+        c2.ld_exit_speed_mps = 12.0f;
+        CHECK(aero_update_config(&sup, &c2));
+        CHECK(sup.cfg.ld_entry_speed_mps == 15.0f && sup.out.state == before);
+        c2.ld_exit_speed_mps = 16.0f; /* inverted hysteresis */
+        CHECK(!aero_update_config(&sup, &c2));
+        CHECK(sup.cfg.ld_exit_speed_mps == 12.0f);
+    }
 
     printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;

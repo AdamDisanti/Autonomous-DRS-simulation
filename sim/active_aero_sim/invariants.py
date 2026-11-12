@@ -27,6 +27,11 @@ def check(trace: list[dict], cfg: dict) -> list[str]:
         allowed_cmds[0].add(cfg["channels"]["hdf_position_deg"][i])
         allowed_cmds[1].add(cfg["channels"]["ld_position_deg"][i])
     required = [s for s in SIGNALS if cfg["signals"][s].get("required", True)]
+    ls_cfg = cfg.get("limit_switches", {})
+    ls_installed = {
+        "HDF": ls_cfg.get("hdf_installed", [True] * n_ch),
+        "LD": ls_cfg.get("ld_installed", [True] * n_ch),
+    }
 
     def bad(r, msg):
         violations.append(f"t={r['t_ms']}ms: {msg}")
@@ -51,11 +56,14 @@ def check(trace: list[dict], cfg: dict) -> list[str]:
             bad(r, "command enabled with actuator power cut")
 
         all_confirmed = True
-        for ch in chans:
+        for i, ch in enumerate(chans):
             status, cmd, sensor = r[f"{ch}_status"], r[f"{ch}_cmd"], r[f"{ch}_sensor"]
             if status == "CONFIRMED":
                 if math.isnan(sensor) or abs(sensor - cmd) > tol:
                     bad(r, f"{ch} CONFIRMED without independent sensor evidence")
+                end = r["target"]
+                if ls_installed[end][i] and not r[f"{ch}_ls_{end.lower()}"]:
+                    bad(r, f"{ch} CONFIRMED at {end} without its end switch pressed")
             else:
                 all_confirmed = False
             if not math.isnan(cmd) and not any(math.isclose(cmd, a, abs_tol=1e-4) for s in allowed_cmds for a in s):

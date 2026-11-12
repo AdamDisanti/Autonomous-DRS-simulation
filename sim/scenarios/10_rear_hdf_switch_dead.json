@@ -1,0 +1,28 @@
+{
+  "scenario_id": "10_rear_hdf_switch_dead",
+  "description": "The rear wing's HDF limit switch dies (reads released) during a straight. On braking the wing returns and the output sensor reads HDF, but the switch never presses: HDF is never confirmed, LIMIT_SWITCH latches after the debounce, and fallback is entered. A reset clears it only after the switch is repaired.",
+  "duration_ms": 5000, "tick_ms": 5, "seed": 10,
+  "vehicle": [
+    {"t_ms": 0,    "speed": 28, "throttle": 1.0, "brake": 0, "steering": 0, "yaw_rate": 0, "lat_accel": 0},
+    {"t_ms": 2000, "speed": 32, "throttle": 1.0, "brake": 0},
+    {"t_ms": 2005, "throttle": 0, "brake": 40},
+    {"t_ms": 5000, "speed": 5, "brake": 40}
+  ],
+  "events": [
+    {"type": "switch_stuck", "channel": "REAR_MAIN", "end": "HDF", "pressed": false, "t_ms": 1500, "duration_ms": 2500},
+    {"type": "fault_reset", "t_ms": 3500},
+    {"type": "fault_reset", "t_ms": 4200}
+  ],
+  "expect": [
+    {"t_ms": 1900, "state": "REDUCED_DRAG", "output_confirmed": true},
+    {"t_ms": 2010, "state": "HIGH_DOWNFORCE", "reason": "STABILITY_BRAKING"},
+    {"t_ms": 2600, "state": "COMMANDED_FALLBACK", "latched_faults_include": ["LIMIT_SWITCH"], "output_confirmed": false,
+     "limit_switch_fault": {"REAR_MAIN": "NOT_PRESSED_AT_END", "FRONT_LEFT": "OK"},
+     "channel_status": {"FRONT_LEFT": "CONFIRMED", "FRONT_RIGHT": "CONFIRMED"}},
+    {"from_ms": 2005, "to_ms": 3995, "never_channel_status": {"REAR_MAIN": "CONFIRMED"}},
+    {"t_ms": 3600, "state": "COMMANDED_FALLBACK", "latched_faults_include": ["LIMIT_SWITCH"]},
+    {"t_ms": 4300, "state": "COMMANDED_FALLBACK", "reason": "FAULT_RECOVERING", "output_confirmed": true,
+     "limit_switch_fault": {"REAR_MAIN": "OK"}},
+    {"t_ms": 4990, "state": "HIGH_DOWNFORCE"}
+  ]
+}

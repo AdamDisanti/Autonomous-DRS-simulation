@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define AERO_CORE_VERSION 1u
+#define AERO_CORE_VERSION 2u
 #define AERO_MAX_CHANNELS 4u
 #define AERO_TBD_MS UINT32_MAX /* unset timing parameter */
 /* Unset float parameters are NaN; see aero_config_init_tbd(). */
@@ -114,7 +114,7 @@ typedef enum {
     AERO_POS_NOT_COMMANDED = 0,
     AERO_POS_REQUESTED,   /* command issued this tick */
     AERO_POS_IN_MOTION,   /* within motion window, not yet at target */
-    AERO_POS_CONFIRMED,   /* independent output sensor within tolerance */
+    AERO_POS_CONFIRMED,   /* output sensor within tolerance AND end switch pressed (if installed) */
     AERO_POS_UNCONFIRMED, /* window expired, or no trustworthy evidence */
     AERO_POS_UNKNOWN      /* output sensor unavailable */
 } aero_pos_status_t;
@@ -124,7 +124,20 @@ typedef struct {
     float measured_output_deg; /* INDEPENDENT element/output sensor, not motor encoder */
     bool output_sensor_ok;
     bool comms_ok;             /* actuator controller responding */
+    /* End-of-travel limit switches, already converted to "pressed" by the
+     * adapter (NO/NC wiring polarity is the adapter's job). Ignored when the
+     * switch is not installed in the config. */
+    bool limit_hdf_pressed;    /* switch at the HDF end of travel */
+    bool limit_ld_pressed;     /* switch at the LD end of travel */
 } aero_channel_feedback_t;
+
+/* Limit-switch cross-check against the output sensor, per channel. */
+typedef enum {
+    AERO_LS_OK = 0,
+    AERO_LS_BOTH_PRESSED,       /* HDF and LD switches pressed at once */
+    AERO_LS_PRESSED_AWAY,       /* switch pressed, output sensor far from that end */
+    AERO_LS_NOT_PRESSED_AT_END  /* output sensor at an end, its switch not pressed */
+} aero_ls_check_t;
 
 /* ---------------------------------------------------------------- faults */
 /* Bit flags. RECOVERABLE faults may auto-clear; LATCHED ones need a reset. */
@@ -133,9 +146,11 @@ typedef struct {
 #define AERO_FAULT_ACTUATOR_COMMS      (1u << 2) /* latched */
 #define AERO_FAULT_OUTPUT_SENSOR       (1u << 3) /* latched */
 #define AERO_FAULT_MOTION_TIMEOUT      (1u << 4) /* latched */
+#define AERO_FAULT_LIMIT_SWITCH        (1u << 5) /* latched; cause per channel in ls_fault_cause */
 #define AERO_FAULT_RECOVERABLE_MASK    (AERO_FAULT_CAN_BUS_SILENT)
 #define AERO_FAULT_LATCHING_MASK       (AERO_FAULT_ACTUATOR_SUPPLY | AERO_FAULT_ACTUATOR_COMMS | \
-                                        AERO_FAULT_OUTPUT_SENSOR | AERO_FAULT_MOTION_TIMEOUT)
+                                        AERO_FAULT_OUTPUT_SENSOR | AERO_FAULT_MOTION_TIMEOUT | \
+                                        AERO_FAULT_LIMIT_SWITCH)
 
 /* Inhibit flags: bit 0 = manual switch, bits 1.. = required signal i invalid. */
 #define AERO_INHIBIT_MANUAL            (1u << 0)
@@ -178,6 +193,17 @@ typedef struct {
     float position_tolerance_deg;
     uint32_t motion_timeout_ms;
 
+    /* End-of-travel limit switches. The HDF / LD command positions above are
+     * taken to be the ends of travel the switches sit at. A switch must read
+     * pressed when the output sensor is within ls_expect_pressed_deg of its
+     * end, and released when farther than ls_expect_released_deg (between the
+     * two either is fine). A mismatch lasting ls_debounce_ms latches a fault. */
+    bool ls_hdf_installed[AERO_MAX_CHANNELS];
+    bool ls_ld_installed[AERO_MAX_CHANNELS];
+    float ls_expect_pressed_deg;
+    float ls_expect_released_deg;
+    uint32_t ls_debounce_ms;
+
     bool variable_aero_enabled;       /* must stay false until approved */
 } aero_config_t;
 
@@ -210,6 +236,8 @@ typedef struct {
     uint32_t inhibit_flags;
     uint32_t active_faults;           /* conditions present right now */
     uint32_t latched_faults;          /* stay set until a valid reset */
+    uint8_t ls_check[AERO_MAX_CHANNELS];      /* aero_ls_check_t, this tick (not debounced) */
+    uint8_t ls_fault_cause[AERO_MAX_CHANNELS];/* aero_ls_check_t that latched LIMIT_SWITCH */
     uint8_t signal_status[AERO_SIG_COUNT]; /* aero_signal_status_t */
     uint32_t transition_count;
     uint32_t state_entered_ms;
@@ -227,6 +255,8 @@ typedef struct {
     bool ld_eligible_timing;
     uint32_t faults_clear_since_ms;
     bool faults_clear_timing;
+    uint32_t ls_mismatch_since_ms[AERO_MAX_CHANNELS];
+    bool ls_mismatch_timing[AERO_MAX_CHANNELS];
 
     aero_target_t last_target;
     uint32_t command_change_ms;
@@ -237,11 +267,16 @@ void aero_config_init_tbd(aero_config_t *cfg);
 bool aero_config_is_complete(const aero_config_t *cfg);
 
 void aero_init(aero_supervisor_t *sup, const aero_config_t *cfg, uint32_t now_ms);
+/* Replace thresholds on a running supervisor without resetting its state
+ * (bench / simulation tuning). Refused (returns false, old config kept) if the
+ * new config is incomplete or changes channel_count. */
+bool aero_update_config(aero_supervisor_t *sup, const aero_config_t *cfg);
 const aero_output_t *aero_tick(aero_supervisor_t *sup, const aero_inputs_t *in, uint32_t now_ms);
 
 const char *aero_state_name(aero_state_t s);
 const char *aero_reason_name(aero_reason_t r);
 const char *aero_pos_status_name(aero_pos_status_t p);
+const char *aero_ls_check_name(aero_ls_check_t c);
 
 /* Struct sizes, so host-side bindings can verify their layout matches. */
 size_t aero_sizeof_config(void);

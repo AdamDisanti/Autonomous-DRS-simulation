@@ -6,12 +6,14 @@
  * Tick order (explicit, so there are no hidden one-cycle races):
  *   1. validate signals (freshness, source flag, range)
  *   2. gather fault conditions (CAN silence, supply, comms, output sensor,
- *      plus the motion-timeout result computed at the end of the PREVIOUS tick)
+ *      debounced limit-switch vs output-sensor mismatch, plus the
+ *      motion-timeout result computed at the end of the PREVIOUS tick)
  *   3. latch faults / honor reset requests
  *   4. evaluate priority rules -> next state + reason
  *   5. derive target and per-channel commands
- *   6. evaluate per-channel position evidence (may raise motion timeout,
- *      which is acted on next tick)
+ *   6. evaluate per-channel position evidence: output sensor in tolerance
+ *      AND the installed end switch pressed (may raise motion timeout, which
+ *      is acted on next tick)
  */
 #include "aero_core.h"
 
@@ -55,15 +57,21 @@ void aero_config_init_tbd(aero_config_t *cfg)
     for (i = 0; i < AERO_MAX_CHANNELS; i++) {
         cfg->hdf_position_deg[i] = NAN;
         cfg->ld_position_deg[i] = NAN;
+        cfg->ls_hdf_installed[i] = true; /* team plan: a switch at both ends */
+        cfg->ls_ld_installed[i] = true;
     }
     cfg->position_tolerance_deg = NAN;
     cfg->motion_timeout_ms = AERO_TBD_MS;
+    cfg->ls_expect_pressed_deg = NAN;
+    cfg->ls_expect_released_deg = NAN;
+    cfg->ls_debounce_ms = AERO_TBD_MS;
     cfg->variable_aero_enabled = false;
 }
 
 bool aero_config_is_complete(const aero_config_t *cfg)
 {
     uint32_t i;
+    bool any_ls = false;
     for (i = 0; i < AERO_SIG_COUNT; i++) {
         if (!cfg->signal_required[i]) {
             continue;
@@ -100,6 +108,18 @@ bool aero_config_is_complete(const aero_config_t *cfg)
         if (!is_set_f(cfg->hdf_position_deg[i]) || !is_set_f(cfg->ld_position_deg[i])) {
             return false;
         }
+        any_ls = any_ls || cfg->ls_hdf_installed[i] || cfg->ls_ld_installed[i];
+    }
+    /* Switch windows are only required when a switch is installed. */
+    if (any_ls) {
+        if (!is_set_f(cfg->ls_expect_pressed_deg) || !is_set_f(cfg->ls_expect_released_deg) ||
+            !is_set_ms(cfg->ls_debounce_ms)) {
+            return false;
+        }
+        if (!(cfg->ls_expect_pressed_deg >= 0.0f) ||
+            !(cfg->ls_expect_released_deg > cfg->ls_expect_pressed_deg)) {
+            return false;
+        }
     }
     /* No approved variable-aero map exists yet. */
     if (cfg->variable_aero_enabled) {
@@ -132,6 +152,15 @@ void aero_init(aero_supervisor_t *sup, const aero_config_t *cfg, uint32_t now_ms
     sup->last_target = AERO_TARGET_NONE;
 }
 
+bool aero_update_config(aero_supervisor_t *sup, const aero_config_t *cfg)
+{
+    if (!sup->cfg_valid || !aero_config_is_complete(cfg) || cfg->channel_count != sup->cfg.channel_count) {
+        return false;
+    }
+    sup->cfg = *cfg;
+    return true;
+}
+
 /* ------------------------------------------------------------- helpers */
 
 static aero_signal_status_t classify_signal(const aero_config_t *cfg, aero_signal_id_t id,
@@ -154,6 +183,41 @@ static aero_signal_status_t classify_signal(const aero_config_t *cfg, aero_signa
 }
 
 static float sig(const aero_inputs_t *in, aero_signal_id_t id) { return in->signal[id].value; }
+
+/* Compare one end switch with the output sensor. dist is NAN without a sensor. */
+static aero_ls_check_t check_one_switch(const aero_config_t *cfg, bool pressed, float dist)
+{
+    if (isnan(dist)) {
+        return AERO_LS_OK; /* nothing to compare against; sensor fault is raised separately */
+    }
+    if (pressed && dist > cfg->ls_expect_released_deg) {
+        return AERO_LS_PRESSED_AWAY;
+    }
+    if (!pressed && dist <= cfg->ls_expect_pressed_deg) {
+        return AERO_LS_NOT_PRESSED_AT_END;
+    }
+    return AERO_LS_OK;
+}
+
+static aero_ls_check_t check_limit_switches(const aero_config_t *cfg, uint32_t ch,
+                                            const aero_channel_feedback_t *fb)
+{
+    bool hdf_on = cfg->ls_hdf_installed[ch] && fb->limit_hdf_pressed;
+    bool ld_on = cfg->ls_ld_installed[ch] && fb->limit_ld_pressed;
+    float pos = fb->output_sensor_ok ? fb->measured_output_deg : NAN;
+    aero_ls_check_t c = AERO_LS_OK;
+
+    if (hdf_on && ld_on) {
+        return AERO_LS_BOTH_PRESSED; /* detectable even without the output sensor */
+    }
+    if (cfg->ls_hdf_installed[ch]) {
+        c = check_one_switch(cfg, hdf_on, fabsf(pos - cfg->hdf_position_deg[ch]));
+    }
+    if (c == AERO_LS_OK && cfg->ls_ld_installed[ch]) {
+        c = check_one_switch(cfg, ld_on, fabsf(pos - cfg->ld_position_deg[ch]));
+    }
+    return c;
+}
 
 /* Returns a STABILITY_* reason if HDF is demanded, else AERO_REASON_NONE. */
 static aero_reason_t stability_demand(const aero_config_t *cfg, const aero_inputs_t *in)
@@ -321,6 +385,7 @@ const aero_output_t *aero_tick(aero_supervisor_t *sup, const aero_inputs_t *in, 
     bool running;
     bool motion_fault = false;
     bool all_confirmed;
+    bool ls_fault_now[AERO_MAX_CHANNELS];
 
     out->timestamp_ms = now_ms;
 
@@ -358,6 +423,24 @@ const aero_output_t *aero_tick(aero_supervisor_t *sup, const aero_inputs_t *in, 
             active |= AERO_FAULT_OUTPUT_SENSOR;
         }
     }
+    for (i = 0; i < AERO_MAX_CHANNELS; i++) {
+        aero_ls_check_t c = (i < cfg->channel_count) ? check_limit_switches(cfg, i, &in->channel[i])
+                                                     : AERO_LS_OK;
+        out->ls_check[i] = (uint8_t)c;
+        ls_fault_now[i] = false;
+        if (c == AERO_LS_OK) {
+            sup->ls_mismatch_timing[i] = false;
+            continue;
+        }
+        if (!sup->ls_mismatch_timing[i]) {
+            sup->ls_mismatch_timing[i] = true;
+            sup->ls_mismatch_since_ms[i] = now_ms;
+        }
+        if (elapsed(now_ms, sup->ls_mismatch_since_ms[i], cfg->ls_debounce_ms)) {
+            ls_fault_now[i] = true;
+            active |= AERO_FAULT_LIMIT_SWITCH;
+        }
+    }
     active |= out->active_faults & AERO_FAULT_MOTION_TIMEOUT; /* from previous tick */
 
     running = (cur != AERO_STATE_POWER_ON_INIT && cur != AERO_STATE_SERVICE_CALIBRATION);
@@ -367,6 +450,16 @@ const aero_output_t *aero_tick(aero_supervisor_t *sup, const aero_inputs_t *in, 
         out->latched_faults |= active & AERO_FAULT_LATCHING_MASK;
         if (cur == AERO_STATE_COMMANDED_FALLBACK && in->fault_reset_request) {
             out->latched_faults &= active;
+            for (i = 0; i < AERO_MAX_CHANNELS; i++) {
+                if (!ls_fault_now[i]) {
+                    out->ls_fault_cause[i] = (uint8_t)AERO_LS_OK;
+                }
+            }
+        }
+        for (i = 0; i < AERO_MAX_CHANNELS; i++) {
+            if (ls_fault_now[i] && out->ls_fault_cause[i] == (uint8_t)AERO_LS_OK) {
+                out->ls_fault_cause[i] = out->ls_check[i]; /* first cause that latched */
+            }
         }
     }
     out->inhibit_flags = (in->manual_inhibit ? AERO_INHIBIT_MANUAL : 0u) | sig_inhibit;
@@ -418,17 +511,25 @@ const aero_output_t *aero_tick(aero_supervisor_t *sup, const aero_inputs_t *in, 
     for (i = 0; i < AERO_MAX_CHANNELS; i++) {
         aero_pos_status_t ps;
         float cmd;
+        bool end_switch_ok;
         if (i >= cfg->channel_count || out->target == AERO_TARGET_NONE) {
             out->channel_command_deg[i] = NAN;
             out->channel_status[i] = AERO_POS_NOT_COMMANDED;
             continue;
         }
-        cmd = (out->target == AERO_TARGET_HDF) ? cfg->hdf_position_deg[i] : cfg->ld_position_deg[i];
+        if (out->target == AERO_TARGET_HDF) {
+            cmd = cfg->hdf_position_deg[i];
+            end_switch_ok = !cfg->ls_hdf_installed[i] || in->channel[i].limit_hdf_pressed;
+        } else {
+            cmd = cfg->ld_position_deg[i];
+            end_switch_ok = !cfg->ls_ld_installed[i] || in->channel[i].limit_ld_pressed;
+        }
         out->channel_command_deg[i] = cmd;
 
         if (!in->channel[i].output_sensor_ok) {
-            ps = AERO_POS_UNKNOWN;
-        } else if (fabsf(in->channel[i].measured_output_deg - cmd) <= cfg->position_tolerance_deg) {
+            ps = AERO_POS_UNKNOWN; /* a pressed switch alone never confirms (team decision) */
+        } else if (fabsf(in->channel[i].measured_output_deg - cmd) <= cfg->position_tolerance_deg &&
+                   end_switch_ok) {
             ps = AERO_POS_CONFIRMED;
         } else if (!out->command_enabled) {
             ps = AERO_POS_UNCONFIRMED; /* cannot move; no timeout fault since nothing was driven */
@@ -509,6 +610,14 @@ const char *aero_pos_status_name(aero_pos_status_t p)
         "NOT_COMMANDED", "REQUESTED", "IN_MOTION", "CONFIRMED", "UNCONFIRMED", "UNKNOWN",
     };
     return ((unsigned)p < sizeof(names) / sizeof(names[0])) ? names[p] : "?";
+}
+
+const char *aero_ls_check_name(aero_ls_check_t c)
+{
+    static const char *const names[] = {
+        "OK", "BOTH_PRESSED", "PRESSED_AWAY", "NOT_PRESSED_AT_END",
+    };
+    return ((unsigned)c < sizeof(names) / sizeof(names[0])) ? names[c] : "?";
 }
 
 size_t aero_sizeof_config(void) { return sizeof(aero_config_t); }

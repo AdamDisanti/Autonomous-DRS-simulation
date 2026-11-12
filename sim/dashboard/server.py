@@ -2,13 +2,20 @@
 
     python sim/dashboard/server.py            # then open http://127.0.0.1:8050
 
-Two modes:
-  manual  - you drive the inputs with sliders / presets
-  lap     - a synthetic ~50 s autocross lap (track.py) drives the inputs; you can
-            still inject faults mid-lap
+Two tabs:
+  DRS simulator - the supervisor sandbox, in two modes:
+      manual  - you drive the inputs with sliders / presets
+      lap     - a synthetic ~50 s autocross lap (track.py) drives the inputs; you can
+                still inject faults mid-lap
+  Actuators     - side view of each aero element, its motor and linkage, driven by the
+                  same simulation as the DRS tab (placeholder geometry, see linkage.py)
+  Pit wall      - live telemetry (MoTeC -> ESP32 -> laptop) from a mock ESP32 replaying
+                  a real MoTeC log, or from a real board over USB serial / Wi-Fi UDP
 
 A background thread runs the Sim (C core + synthetic plant) at 1x-8x real time.
 The browser polls /api/state and posts to /api/control, /api/mode, /api/playback.
+The actuator tab polls /api/actuators; its script is sim/dashboard/actuators.js (served from /static/).
+The pit wall uses /api/pitwall/{state,catalog,ports} and posts to /api/pitwall/control.
 Standard library only. SIMULATION ONLY - arbitrary numbers.
 """
 from __future__ import annotations
@@ -16,6 +23,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 import threading
 import time
@@ -27,13 +35,16 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from active_aero_sim.core import CHANNELS, SIGNALS  # noqa: E402
+from active_aero_sim.linkage import LinkageError, channel_view, load_geometry, pose  # noqa: E402
+from active_aero_sim.plant import FAULTS as PLANT_FAULTS  # noqa: E402
 from active_aero_sim.scenario import load_config  # noqa: E402
 from active_aero_sim.sim import Sim  # noqa: E402
 from active_aero_sim.track import build_lap  # noqa: E402
+from pitwall.map_tiles import TileCache  # noqa: E402
+from pitwall.service import PitWallService  # noqa: E402
 
 HISTORY_MS = 12_000
 HISTORY_EVERY_MS = 20
-PLANT_FAULTS = ("jammed", "sensor_failed", "comms_lost", "supply_lost")
 TRACK_STRIDE = 4          # track.py points are 0.5 m apart -> send every 2 m
 GRID_MS = 1500            # time on the grid before the lap starts (boot + WAIT)
 SPEEDS = (0.5, 1, 2, 4, 8)
@@ -73,6 +84,7 @@ class LiveSim:
         with self.lock:
             self.mode = mode if mode in ("manual", "lap") else "manual"
             self.config = load_config(self.config_name)
+            self.linkages = load_geometry()  # re-read on Restart so geometry edits show up
             self.sim = Sim(self.config, tick_ms=5, service_mode=service_mode)
             self.sim.set_vehicle(**STOPPED)
             self.history: deque[dict] = deque(maxlen=HISTORY_MS // HISTORY_EVERY_MS)
@@ -166,7 +178,7 @@ class LiveSim:
                 s.stale.clear()
                 s.override.clear()
                 for p in s.plants:
-                    p.jammed = p.sensor_failed = p.comms_lost = p.supply_lost = False
+                    p.clear_faults()
             if msg.get("fault_reset"):
                 s.fault_reset = True
             if msg.get("service_exit"):
@@ -216,6 +228,34 @@ class LiveSim:
                 "config": {k: v for k, v in self.config.items() if not k.startswith("_") and k != "plant"},
             })
 
+    def actuators(self) -> dict:
+        """Per-channel linkage poses for the actuator tab: true element position, command ghost, travel ends."""
+        with self.lock:
+            s = self.sim
+            row = s.row() if s.out else {}
+            ch_cfg = self.config.get("channels", {})
+            channels = []
+            for i, c in enumerate(CHANNELS[: s.n_ch]):
+                g = self.linkages[c]
+                hdf, ld = ch_cfg["hdf_position_deg"][i], ch_cfg["ld_position_deg"][i]
+                plant = s.plant(c)
+                ch = {"channel": c, "hdf_position_deg": hdf, "ld_position_deg": ld,
+                      "true_deg": plant.position_deg, "faults": {f: getattr(plant, f) for f in PLANT_FAULTS}}
+                for k in ("cmd", "sensor", "status", "ls_hdf", "ls_ld", "ls_fault"):
+                    ch[k] = row.get(f"{c}_{k}")
+                try:
+                    ch.update(channel_view(g, plant.position_deg, hdf, ld))
+                    cmd = ch["cmd"]
+                    ch["command_pose"] = pose(g, g.element_angle_deg(cmd, hdf)) if cmd is not None and math.isfinite(cmd) else None
+                except LinkageError as e:
+                    ch["error"] = str(e)
+                channels.append(ch)
+            return _clean({
+                "t_ms": row.get("t_ms", 0), "state": row.get("state"), "reason": row.get("reason"),
+                "mode": self.mode, "paused": self.paused, "speed": self.speed, "actuator_power": s.actuator_power,
+                "channels": channels,
+            })
+
     def _heading(self) -> float:
         i = self.lap_idx
         j = min(i + 4, len(self.lap.x) - 1)
@@ -223,7 +263,12 @@ class LiveSim:
         return math.degrees(math.atan2(self.lap.y[j] - self.lap.y[i], self.lap.x[j] - self.lap.x[i]))
 
 
-def make_handler(live: LiveSim):
+TILE_PATH = re.compile(r"^/api/tiles/(\d+)/(\d+)/(\d+)$")
+STATIC_PATH = re.compile(r"^/static/([\w-]+\.(js|css))$")
+STATIC_TYPES = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
+
+
+def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache):
     def page() -> bytes:  # re-read each time so HTML edits show on refresh
         return (HERE / "index.html").read_bytes()
 
@@ -231,11 +276,11 @@ def make_handler(live: LiveSim):
         def log_message(self, *args):  # keep the terminal quiet
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
@@ -249,6 +294,26 @@ def make_handler(live: LiveSim):
                 self._json(live.snapshot())
             elif self.path == "/api/track":
                 self._json(live.track)
+            elif self.path == "/api/actuators":
+                self._json(live.actuators())
+            elif m := STATIC_PATH.match(self.path):  # re-read each time, like the page
+                f = HERE / m.group(1)
+                if f.is_file():
+                    self._send(200, f.read_bytes(), STATIC_TYPES[m.group(2)])
+                else:
+                    self._send(404, b"not found", "text/plain")
+            elif self.path == "/api/pitwall/state":
+                self._json(pit.snapshot())
+            elif self.path == "/api/pitwall/catalog":
+                self._json(pit.catalog())
+            elif self.path == "/api/pitwall/ports":
+                self._json(pit.ports())
+            elif m := TILE_PATH.match(self.path):
+                data = tiles.get(*map(int, m.groups()))
+                if data:
+                    self._send(200, data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg", "max-age=86400")
+                else:
+                    self._send(404, b"no tile", "text/plain")
             else:
                 self._send(404, b"not found", "text/plain")
 
@@ -266,6 +331,8 @@ def make_handler(live: LiveSim):
                     live.restart(mode=msg.get("mode", "manual"), service_mode=bool(msg.get("service_mode")))
                 elif self.path == "/api/playback":
                     live.playback(msg)
+                elif self.path == "/api/pitwall/control":
+                    pit.control(msg)
                 else:
                     self._send(404, b"not found", "text/plain")
                     return
@@ -284,6 +351,7 @@ def main() -> None:
     args = ap.parse_args()
 
     live = LiveSim(args.config)
+    pit = PitWallService(load_config(args.config))
 
     def loop():
         # Keep the simulation thread alive no matter what: a crash here would
@@ -292,6 +360,7 @@ def main() -> None:
         while True:
             try:
                 live.advance()
+                pit.advance()
                 last_err = None
             except Exception as e:  # noqa: BLE001
                 if repr(e) != last_err:
@@ -301,12 +370,14 @@ def main() -> None:
             time.sleep(0.01)
 
     threading.Thread(target=loop, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live, pit, TileCache(HERE.parents[1] / "results" / "map_tiles")))
     print(f"Active aero dashboard (SIMULATION ONLY): http://127.0.0.1:{args.port}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        pit.close()  # flush any recording in progress
 
 
 if __name__ == "__main__":

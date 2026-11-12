@@ -32,6 +32,7 @@ STATES = (
 TARGETS = ("NONE", "HDF", "LD")
 POS_STATUS = ("NOT_COMMANDED", "REQUESTED", "IN_MOTION", "CONFIRMED", "UNCONFIRMED", "UNKNOWN")
 SIGNAL_STATUS = ("NEVER_RECEIVED", "FRESH_VALID", "FRESH_IMPLAUSIBLE", "STALE", "SOURCE_INVALID")
+LS_CHECK = ("OK", "BOTH_PRESSED", "PRESSED_AWAY", "NOT_PRESSED_AT_END")
 
 FAULTS = {
     "CAN_BUS_SILENT": 1 << 0,
@@ -39,6 +40,7 @@ FAULTS = {
     "ACTUATOR_COMMS": 1 << 2,
     "OUTPUT_SENSOR": 1 << 3,
     "MOTION_TIMEOUT": 1 << 4,
+    "LIMIT_SWITCH": 1 << 5,
 }
 INHIBIT_MANUAL = 1 << 0
 
@@ -74,6 +76,8 @@ class ChannelFeedback(C.Structure):
         ("measured_output_deg", C.c_float),
         ("output_sensor_ok", C.c_bool),
         ("comms_ok", C.c_bool),
+        ("limit_hdf_pressed", C.c_bool),
+        ("limit_ld_pressed", C.c_bool),
     ]
 
 
@@ -100,6 +104,11 @@ class Config(C.Structure):
         ("ld_position_deg", C.c_float * MAX_CHANNELS),
         ("position_tolerance_deg", C.c_float),
         ("motion_timeout_ms", C.c_uint32),
+        ("ls_hdf_installed", C.c_bool * MAX_CHANNELS),
+        ("ls_ld_installed", C.c_bool * MAX_CHANNELS),
+        ("ls_expect_pressed_deg", C.c_float),
+        ("ls_expect_released_deg", C.c_float),
+        ("ls_debounce_ms", C.c_uint32),
         ("variable_aero_enabled", C.c_bool),
     ]
 
@@ -132,6 +141,8 @@ class Output(C.Structure):
         ("inhibit_flags", C.c_uint32),
         ("active_faults", C.c_uint32),
         ("latched_faults", C.c_uint32),
+        ("ls_check", C.c_uint8 * MAX_CHANNELS),
+        ("ls_fault_cause", C.c_uint8 * MAX_CHANNELS),
         ("signal_status", C.c_uint8 * NSIG),
         ("transition_count", C.c_uint32),
         ("state_entered_ms", C.c_uint32),
@@ -163,6 +174,8 @@ def _load():
     lib.aero_config_init_tbd.argtypes = [C.POINTER(Config)]
     lib.aero_config_is_complete.argtypes = [C.POINTER(Config)]
     lib.aero_init.argtypes = [C.c_void_p, C.POINTER(Config), C.c_uint32]
+    lib.aero_update_config.argtypes = [C.c_void_p, C.POINTER(Config)]
+    lib.aero_update_config.restype = C.c_bool
     lib.aero_tick.argtypes = [C.c_void_p, C.POINTER(Inputs), C.c_uint32]
     lib.aero_tick.restype = C.POINTER(Output)
     lib.aero_reason_name.argtypes = [C.c_int]
@@ -212,6 +225,15 @@ def config_from_dict(d: dict) -> Config:
         ld = ch.get("ld_position_deg") or []
         cfg.hdf_position_deg[i] = _f(hdf[i]) if i < len(hdf) else math.nan
         cfg.ld_position_deg[i] = _f(ld[i]) if i < len(ld) else math.nan
+    ls = d.get("limit_switches", {})
+    for key, attr in (("hdf_installed", "ls_hdf_installed"), ("ld_installed", "ls_ld_installed")):
+        flags = ls.get(key)
+        if flags is not None:  # omitted = core default (installed)
+            for i in range(MAX_CHANNELS):
+                getattr(cfg, attr)[i] = bool(flags[i]) if i < len(flags) else False
+    cfg.ls_expect_pressed_deg = _f(ls.get("expect_pressed_deg"))
+    cfg.ls_expect_released_deg = _f(ls.get("expect_released_deg"))
+    cfg.ls_debounce_ms = _ms(ls.get("debounce_ms"))
     cfg.variable_aero_enabled = bool(d.get("variable_aero_enabled", False))
     return cfg
 
@@ -228,6 +250,13 @@ class Supervisor:
         self._buf = (C.c_uint64 * ((n + 7) // 8))()  # 8-byte aligned opaque storage
         self.cfg = cfg
         LIB.aero_init(C.byref(self._buf), C.byref(cfg), now_ms)
+
+    def update_config(self, cfg: Config) -> bool:
+        """Swap thresholds on the running supervisor; False (unchanged) if the C core refuses."""
+        ok = bool(LIB.aero_update_config(C.byref(self._buf), C.byref(cfg)))
+        if ok:
+            self.cfg = cfg
+        return ok
 
     def tick(self, inputs: Inputs, now_ms: int) -> Output:
         out = LIB.aero_tick(C.byref(self._buf), C.byref(inputs), now_ms).contents

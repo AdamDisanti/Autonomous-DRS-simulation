@@ -26,6 +26,7 @@ if sys.version_info < (3, 11):
 import argparse
 import hashlib
 import os
+import platform
 import shutil
 import socket
 import subprocess
@@ -45,6 +46,10 @@ SMOKE_TEST = BUILD / ("test_core_c.exe" if WINDOWS else "test_core_c")
 CORE_SOURCES = [ROOT / "core/src/aero_core.c"]
 # Same strictness as the original CMake build: any warning fails the build.
 CFLAGS = ["-std=c99", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Werror", f"-I{ROOT / 'core/include'}"]
+if sys.platform == "darwin":
+    # Name the target so zig links against its own bundled macOS stubs. Native detection uses the host SDK,
+    # which zig 0.15 can't link against on newer macOS (macOS 27: undefined _printf / _memset_pattern16).
+    CFLAGS = ["-target", {"arm64": "aarch64"}.get(platform.machine(), platform.machine()) + "-macos", *CFLAGS]
 DASHBOARD_PORT = 8050
 
 
@@ -134,6 +139,25 @@ def free_port(start: int) -> int:
     fail("no free local port found for the dashboard.")
 
 
+def open_browser(url: str) -> None:
+    """Open the dashboard in a browser.
+
+    macOS: ask Safari for a NEW window, which always appears on the current desktop (Space). Opening
+    a link instead reuses Safari's last window, wherever it is. Set AERO_BROWSER=default to use the
+    default browser (e.g. Chrome). If Safari is missing or macOS denies the automation permission,
+    this falls back to the default browser. Windows / Linux: default browser, unchanged.
+    """
+    if sys.platform == "darwin" and os.environ.get("AERO_BROWSER", "safari").lower() == "safari":
+        script = (f'tell application "Safari"\n  make new document with properties {{URL:"{url}"}}\n'
+                  f'  activate\nend tell')
+        try:
+            if subprocess.run(["osascript", "-e", script], capture_output=True, timeout=20).returncode == 0:
+                return
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    webbrowser.open(url)
+
+
 def cmd_dashboard(args) -> int:
     ensure_ready()
     port = free_port(args.port)
@@ -148,7 +172,7 @@ def cmd_dashboard(args) -> int:
                     break
             time.sleep(0.1)
         if not args.no_browser:
-            webbrowser.open(url)
+            open_browser(url)
         print(f"\nDashboard running at {url}  -  leave this window open; press Ctrl+C to stop.", flush=True)
         return server.wait()
     except KeyboardInterrupt:

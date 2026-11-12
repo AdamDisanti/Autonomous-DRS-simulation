@@ -23,5 +23,64 @@
   "channels": {"count": 3, "hdf_position_deg": null, "ld_position_deg": null},
   "position_tolerance_deg": null,
   "motion_timeout_ms": null,
+  "limit_switches": {
+    "_NOTE": "One switch at each end of travel per linkage (team plan). Trip windows and debounce TBD from bench tests.",
+    "hdf_installed": [true, true, true, true],
+    "ld_installed": [true, true, true, true],
+    "expect_pressed_deg": null,
+    "expect_released_deg": null,
+    "debounce_ms": null
+  },
+  "pitwall_alarms": {
+    "_NOTE": "Pit-wall alarm thresholds (canonical units: degC, kPa, lambda, V). All TBD until the engine team approves values. The pit wall raises NO threshold alarms while these are null; the ECU's own warning flags still show.",
+    "coolant_temp_c": {
+      "low_warn": null,
+      "low_alarm": null,
+      "high_warn": null,
+      "high_alarm": null,
+      "min_rpm": null,
+      "debounce_ms": null
+    },
+    "oil_temp_c": {
+      "low_warn": null,
+      "low_alarm": null,
+      "high_warn": null,
+      "high_alarm": null,
+      "min_rpm": null,
+      "debounce_ms": null
+    },
+    "oil_pressure_kpa": {
+      "low_warn": null,
+      "low_alarm": null,
+      "high_warn": null,
+      "high_alarm": null,
+      "min_rpm": null,
+      "debounce_ms": null
+    },
+    "fuel_pressure_kpa": {
+      "low_warn": null,
+      "low_alarm": null,
+      "high_warn": null,
+      "high_alarm": null,
+      "min_rpm": null,
+      "debounce_ms": null
+    },
+    "lambda": {
+      "low_warn": null,
+      "low_alarm": null,
+      "high_warn": null,
+      "high_alarm": null,
+      "min_rpm": null,
+      "debounce_ms": null
+    },
+    "battery_v": {
+      "low_warn": null,
+      "low_alarm": null,
+      "high_warn": null,
+      "high_alarm": null,
+      "min_rpm": null,
+      "debounce_ms": null
+    }
+  },
   "variable_aero_enabled": false
 }

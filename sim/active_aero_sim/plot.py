@@ -51,6 +51,7 @@ def plot_trace(trace: list[dict], title: str, path: Path, n_channels: int = 3) -
         ("actuator power cut", lambda r: not r["actuator_power"]),
         ("CAN silent", lambda r: r["can_silent"]),
         ("inputs invalid", lambda r: bool(r["inhibit"].replace("MANUAL", "").strip("|"))),
+        ("limit switch mismatch", lambda r: any(r[f"{c}_ls_check"] != "OK" for c in CHANNELS[:n_channels])),
         ("fault active", lambda r: bool(r["active_faults"])),
         ("fault latched", lambda r: bool(r["latched_faults"])),
         ("output confirmed", lambda r: r["output_confirmed"]),

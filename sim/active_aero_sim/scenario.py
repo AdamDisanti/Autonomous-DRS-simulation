@@ -16,7 +16,8 @@ Event types (duration_ms omitted = stays active until the end):
   manual_inhibit, power_cut, can_silence, controller_dead,
   signal_stale {signal}, signal_source_invalid {signal}, signal_override {signal, value (null = NaN)},
   noise {signal, std}, jam {channel}, sensor_fail {channel}, comms_loss {channel},
-  branch_power_loss {channel}, fault_reset (one-tick pulse), service_exit (one-tick pulse)
+  branch_power_loss {channel}, switch_stuck {channel, end: "HDF"|"LD", pressed: true|false},
+  fault_reset (one-tick pulse), service_exit (one-tick pulse)
 """
 from __future__ import annotations
 
@@ -69,7 +70,7 @@ def _reset_injections(sim: Sim) -> None:
     sim.override.clear()
     sim.noise_std.clear()
     for p in sim.plants:
-        p.jammed = p.sensor_failed = p.comms_lost = p.supply_lost = False
+        p.clear_faults()
 
 
 def _apply(sim: Sim, ev: dict) -> None:
@@ -98,6 +99,12 @@ def _apply(sim: Sim, ev: dict) -> None:
         sim.plant(ev["channel"]).comms_lost = True
     elif kind == "branch_power_loss":
         sim.plant(ev["channel"]).supply_lost = True
+    elif kind == "switch_stuck":
+        end = ev["end"].lower()
+        if end not in ("hdf", "ld"):
+            raise ValueError(f"switch_stuck end must be HDF or LD, got {ev['end']!r}")
+        state = "pressed" if ev["pressed"] else "released"
+        setattr(sim.plant(ev["channel"]), f"{end}_switch_stuck_{state}", True)
     elif kind == "fault_reset":
         sim.fault_reset = True
     elif kind == "service_exit":
@@ -162,6 +169,9 @@ def evaluate(sc: dict, trace: list[dict], config: dict) -> dict:
             for ch, st in exp.get("channel_status", {}).items():
                 if r[f"{ch}_status"] != st:
                     failures.append(f"t={exp['t_ms']}: expected {ch}={st}, got {r[f'{ch}_status']}")
+            for ch, cause in exp.get("limit_switch_fault", {}).items():
+                if r[f"{ch}_ls_fault"] != cause:
+                    failures.append(f"t={exp['t_ms']}: expected {ch} limit switch fault {cause}, got {r[f'{ch}_ls_fault']}")
             for f in exp.get("latched_faults_include", []):
                 if f not in r["latched_faults"].split("|"):
                     failures.append(f"t={exp['t_ms']}: expected latched fault {f}, got '{r['latched_faults']}'")

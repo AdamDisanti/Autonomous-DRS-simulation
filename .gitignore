@@ -5,3 +5,16 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .DS_Store
+# Car data stays local (MoTeC logs, MATLAB outputs, licensed tire data). Never commit.
+car_data/
+Lap sim/
+additional car data/
+
+# Third-party Assetto Corsa reference car (MAD Formula Team MFT02). Local reference only, never commit.
+MAD+Formula+Team+MFT02+Hybrid_V1/
+# Team CAD (SolidWorks). Large and not ours to publish. Never commit.
+*.SLDASM
+*.SLDPRT
+*.SLDDRW
+*.sldasm
+*.sldprt

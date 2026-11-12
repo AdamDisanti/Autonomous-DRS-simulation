@@ -72,6 +72,10 @@ python aero.py clean        # delete .venv, build and results; the next run star
 python aero.py dashboard --port 8060 --no-browser   # pick a port / don't open a browser tab
 ```
 
+On a Mac the dashboard opens in a **new Safari window on your current desktop**. To use your default browser
+instead (e.g. Chrome), run `AERO_BROWSER=default python3 aero.py`. The first time, macOS may ask to let
+Terminal / VS Code control Safari. If you decline, it falls back to the default browser.
+
 ### If something goes wrong
 
 - *"Python was not found"*, *"'py' is not recognized"* or *"needs Python 3.11 or newer"*: install Python from
@@ -87,7 +91,50 @@ python aero.py dashboard --port 8060 --no-browser   # pick a port / don't open a
 
 ### Dashboard
 
-The dashboard is a pit-wall style page with two modes:
+The dashboard has three tabs: **DRS simulator** (the supervisor sandbox), **Actuators** (wing, motor and
+linkage side views of the same simulation) and **Pit wall** (live telemetry).
+
+#### Pit wall tab
+
+Live data path: MoTeC M150/C125 → CAN → ESP32 → laptop. Until the firmware exists, the **Mock ESP32** source replays
+the real 2026-07-13 Lot D MoTeC log (from `car_data/`, or a synthetic lap if you don't have that folder) through the
+same C supervisor, packed in the real telemetry frame format. The **MATLAB sim** source replays a MATLAB lap-sim run
+from `car_data/matlab_simulated/` instead, so **every** panel is populated: channels tagged *matlab* come from the
+lap sim, and channels tagged *synthetic* are simple made-up models for sensors it doesn't calculate (engine temps
+and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS position). Switch the source to
+**USB serial** or **Wi-Fi (UDP)** for a real board. Replay sources open **ready at t = 0**: press **▶ Start**;
+**⟲ Reset to start** rewinds. The tab shows:
+
+- **Connection:** link state, frames/s, loss, corrupt frames, ESP32 restarts, **● Record** (CSV in the Apex Delta
+  format), and replay controls.
+- **Driver:** speed, rpm, gear, throttle pedal/plate, front/rear brake, steering; **Alerts** list.
+- **Engine:** coolant, oil temp, oil pressure, fuel pressure, lambda/AFR, battery, with alarm zones.
+- **Tires & wheels:** temp, pressure and wheel speed per corner. Most corners read "no sensor" today.
+- **Active aero:** state, reason, per-wing position and limit switches, faults; GPS track map; G-G plot.
+- **Satellite map:** the GPS trace is drawn over Esri satellite imagery (toggle *Satellite* on the map card).
+  Tiles are saved to `results/map_tiles/` as they are viewed, so open the MoTeC replay once while online and
+  the parking lot still shows at the track without internet. It is turned off for the MATLAB source, whose GPS
+  is made up.
+- **Test injections:** link drop/loss/corruption, MoTeC CAN silence, engine faults, DRS inhibit/power/jam.
+- **All channels:** every catalog channel with value, status (live / estimate / suspect / no sensor), age and MoTeC
+  source. **Metric / US** toggle in the header.
+
+Channels marked *estimate* (steering, yaw rate) are computed, not measured: the car has no such sensors yet.
+`python scripts/mock_esp32.py --udp 127.0.0.1:5005` sends mock frames over real UDP to test that path. See
+[docs/telemetry_protocol.md](docs/telemetry_protocol.md) and [docs/can_interface.md](docs/can_interface.md).
+
+#### Actuators tab
+
+A side view of each aero element with its motor, crank, pushrod and horn, moving with the same simulation as
+the DRS simulator tab. It shows the true element position, the commanded position as a dashed ghost, the limit
+switches, the motor crank angle and the linkage transmission angle, with per-channel fault buttons. The
+geometry is **invented** (`config/linkage_geometry_example_only.json`) until the mechanical team supplies
+pivots and lengths. This is the starting point for the actuator/linkage visualizer; see
+[docs/actuator_sim.md](docs/actuator_sim.md).
+
+#### DRS simulator tab
+
+The DRS simulator is a pit-wall style page with two modes:
 
 - **Manual drive:** you set speed, throttle, brake and steering with sliders or presets.
 - **Autocross run:** a synthetic ~50 s lap (`sim/active_aero_sim/track.py`, arbitrary numbers) drives the
@@ -95,7 +142,9 @@ The dashboard is a pit-wall style page with two modes:
   finish. Use pause (space bar) and 0.5×–8× speed.
 
 In both modes you can inject faults at any time: inhibit switch (`i` key), power cut, CAN silence, stale or
-corrupt signals, ESP32 crash, and per-actuator jam / sensor / comms / branch-power faults. Panels:
+corrupt signals, ESP32 crash, and per-actuator jam / sensor / comms / branch-power / dead or stuck limit
+switch faults. The dots next to each gauge's HDF and LD labels are the limit switches: filled when
+pressed, with a red ring when the switch disagrees with the output sensor. Panels:
 - **Car side view:** component placement and a wiring overlay that reacts to faults.
 - **Supervisor state:** shown with a plain-English reason, plus a mini COPoP chart.
 - **Signal flow:** one 5 ms tick.
@@ -107,7 +156,7 @@ corrupt signals, ESP32 crash, and per-actuator jam / sensor / comms / branch-pow
 `aero.py` compiles `core/src/aero_core.c` with [zig](https://ziglang.org/)'s C compiler, which pip installs
 from the `ziglang` package into `.venv`. That gives everyone the same compiler version on every OS, with no
 Xcode, Visual Studio, MSYS2, CMake or make. Flags are `-std=c99 -O2 -Wall -Wextra -Wpedantic -Wshadow
--Werror`, so any warning fails the build. Output goes to `build/aero_core.{dll,dylib,so}` (loaded by the
+-Werror` (plus `-target <arch>-macos` on Macs, so zig uses its own macOS stubs), so any warning fails the build. Output goes to `build/aero_core.{dll,dylib,so}` (loaded by the
 simulator through ctypes) and `build/test_core_c` (the plain-C smoke test). The ESP32 build will use ESP-IDF's
 own build system (Phase 6).
 
@@ -135,9 +184,19 @@ own build system (Phase 6).
 7. LD eligible + debounced → LD
 8. Otherwise → HDF
 
-**Position status per channel** comes only from the independent output sensor:
-`REQUESTED → IN_MOTION → CONFIRMED`. Otherwise it's `UNCONFIRMED` (timeout, or no power to move) or
-`UNKNOWN` (sensor failed). A channel that stays `UNCONFIRMED` while being driven latches `MOTION_TIMEOUT`.
+**Position status per channel** comes from the independent output sensor plus the end-of-travel limit
+switch for that end: `REQUESTED → IN_MOTION → CONFIRMED`, where `CONFIRMED` needs the sensor in tolerance
+**and** the switch pressed. Otherwise it's `UNCONFIRMED` (timeout, or no power to move) or `UNKNOWN`
+(sensor failed; a pressed switch alone never confirms). A channel that stays `UNCONFIRMED` while being
+driven latches `MOTION_TIMEOUT`.
+
+**Limit switches:** one at each end of travel (HDF and LD) for FL, FR and the rear wing. Each is set in
+`limit_switches` in the config. Every tick the core cross-checks them against the output sensor. A
+switch must be pressed within `expect_pressed_deg` of its end and released beyond `expect_released_deg`,
+and both switches must never be pressed at once. A mismatch that lasts `debounce_ms` latches
+`LIMIT_SWITCH`, and the cause is reported per channel (`ls_fault_cause`). Bench calibration rule:
+`expect_pressed_deg` must sit inside the switch's real trip point and `expect_released_deg` outside its
+release point, or normal travel will look like a fault.
 
 See [docs/decisions.md](docs/decisions.md) for what is decided, what is a placeholder, and what is open.
 
@@ -155,6 +214,7 @@ core/                             portable C99, intended for the ESP32
 config/
   controls_thresholds.json        REAL config: all TBD (core refuses to run)
   simulation_example_only.json    SYNTHETIC values for demos/tests only
+  linkage_geometry_example_only.json  INVENTED linkage geometry for the Actuators tab
 sim/active_aero_sim/              Python simulation (all decisions come from the C core)
   core.py                         ctypes binding (layout checked against C at load)
   sim.py                          Sim: vehicle signals + C core + plants, one tick at a time
@@ -163,10 +223,16 @@ sim/active_aero_sim/              Python simulation (all decisions come from the
   invariants.py                   safety-logic properties checked on every trace
   plot.py                         timeline PNGs
   track.py                        synthetic ~50 s autocross lap (arbitrary numbers)
-sim/scenarios/                    9 scripted scenarios (lap, inhibit, CAN, power cut, jam, autocross, ...)
-sim/dashboard/                    live web dashboard (stdlib server + one HTML page)
+sim/scenarios/                    10 scripted scenarios (lap, inhibit, CAN, power cut, jam, dead switch, ...)
+sim/active_aero_sim/linkage.py    four-bar linkage kinematics for the Actuators tab (placeholder geometry)
+sim/dashboard/                    live web dashboard (stdlib server, index.html, actuators.js/.css)
+sim/pitwall/                      live telemetry: channel catalog, frame protocol, MoTeC reader,
+                                  mock ESP32, receiver/alarms/recorder, dashboard service
 tests/                            pytest suite (drives the C core)
 scripts/run_scenario.py           CLI scenario runner
+scripts/motec_channel_inventory.py  verify which channels in a MoTeC export carry real data
+scripts/mock_esp32.py             mock ESP32 over real UDP / serial
+car_data/                         LOCAL ONLY (gitignored): MoTeC logs, MATLAB outputs, vehicle data; see its README
 docs/                             context PDF, decisions log
 ```
 
@@ -175,8 +241,9 @@ docs/                             context PDF, decisions log
 Copy a file in `sim/scenarios/`. Vehicle keyframes are linearly interpolated per signal, so put a
 keyframe wherever a signal should hold a value. Fault events: `manual_inhibit`, `power_cut`,
 `can_silence`, `controller_dead`, `signal_stale`, `signal_source_invalid`, `signal_override`, `noise`,
-`jam`, `sensor_fail`, `comms_loss`, `branch_power_loss`, `fault_reset`, `service_exit`. Expectations can
-check the state/reason/target at a time, or assert that a state never occurs inside a window.
+`jam`, `sensor_fail`, `comms_loss`, `branch_power_loss`, `switch_stuck` (`end`: HDF/LD, `pressed`:
+true/false), `fault_reset`, `service_exit`. Expectations can check the state/reason/target/limit-switch
+fault at a time, or assert that a state never occurs inside a window.
 See the docstring in [scenario.py](sim/active_aero_sim/scenario.py).
 
 ## Path to the ESP32
@@ -193,7 +260,17 @@ Steps 1, 3 and 4 are the Phase 2/6 adapters. The core itself should compile unch
 
 ## Roadmap
 
+- **Pit wall (started):** telemetry protocol v1, mock ESP32, USB/UDP receivers, recorder. Next: ESP32 firmware
+  sending frames over USB, then Wi-Fi; decode the M1 General 0x640 stream once its layout is supplied.
 - **Phase 2:** mock CAN layer (placeholder IDs and frame packing for MoTeC → ESP32 inputs and ESP32 → MoTeC status), per-signal update rates, wheel speeds.
-- **Phase 3–4:** richer plant (motor encoder vs output sensor, current, end switches) and fault monitors (linkage disconnect, stall/jam via current, frozen sensor, asymmetry policy).
+- **Phase 3–4:** richer plant (motor encoder vs output sensor through the linkage, current; the Actuators tab
+  is the starting point, see [docs/actuator_sim.md](docs/actuator_sim.md)) and fault monitors (linkage disconnect, stall/jam via current, frozen sensor, asymmetry policy). End-of-travel limit switches are done.
 - **Phase 5:** CSV log playback, regression reports.
 - **Phase 6:** ESP-IDF project wrapping the same core, watchdog, measured loop timing.
+
+## Contributing
+
+Work on a branch and open a pull request into `main` (`git switch -c my-feature`, commit,
+`git push -u origin my-feature`). Run `python aero.py test` first. Don't commit CAD, `car_data/` or
+`Lap sim/` (all gitignored); the GitHub repo is public. Start with `CLAUDE.md` and `docs/decisions.md`.
+Working on actuator/linkage visualization? Start at [docs/actuator_sim.md](docs/actuator_sim.md).
