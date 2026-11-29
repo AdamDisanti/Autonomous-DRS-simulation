@@ -91,8 +91,9 @@ Terminal / VS Code control Safari. If you decline, it falls back to the default 
 
 ### Dashboard
 
-The dashboard has three tabs: **DRS simulator** (the supervisor sandbox), **Actuators** (wing, motor and
-linkage side views of the same simulation) and **Pit wall** (live telemetry).
+The dashboard has four tabs: **DRS simulator** (the supervisor sandbox), **Aero elements** (wing, motor and
+linkage side views of the same simulation), **Actuator testing** (can a motor make a given move?) and
+**Pit wall** (live telemetry).
 
 #### Pit wall tab
 
@@ -123,7 +124,7 @@ Channels marked *estimate* (steering, yaw rate) are computed, not measured: the 
 `python scripts/mock_esp32.py --udp 127.0.0.1:5005` sends mock frames over real UDP to test that path. See
 [docs/telemetry_protocol.md](docs/telemetry_protocol.md) and [docs/can_interface.md](docs/can_interface.md).
 
-#### Actuators tab
+#### Aero elements tab
 
 A side view of each aero element with its motor, crank, pushrod and horn, moving with the same simulation as
 the DRS simulator tab. It shows the true element position, the commanded position as a dashed ghost, the limit
@@ -131,6 +132,20 @@ switches, the motor crank angle and the linkage transmission angle, with per-cha
 geometry is **invented** (`config/linkage_geometry_example_only.json`) until the mechanical team supplies
 pivots and lengths. This is the starting point for the actuator/linkage visualizer; see
 [docs/actuator_sim.md](docs/actuator_sim.md).
+
+#### Actuator testing tab
+
+Checks whether a servo can swing a wing through a given angle with a given acceleration and deceleration time.
+Enter peak torque, max RPM, the wing's moment of inertia, accel and decel times and the travel. The tab
+computes the velocity profile (adding a cruise at max RPM if the move would otherwise exceed it), the torque
+each phase needs (τ = Jα), and whether the motor can do it. A move that needs more torque than the motor has
+is marked **not feasible** with the torque it would need; the requested profile is never changed to fit. Three
+linked charts show position, speed and torque against time, with the motor limits drawn in. It assumes direct
+drive with no aero load, friction or rotor inertia, so a feasible result is a best case. An **electrical
+estimate** adds supply voltage, wiring resistance, Kt and winding resistance, and charts motor and supply
+current, wiring voltage drop, the voltage the motor needs against what reaches it, and supply power, with
+RMS currents, energy and heat per move and the energy braking sends back into the supply. The physics is in
+`sim/active_aero_sim/motion_profile.py`.
 
 #### DRS simulator tab
 
@@ -214,7 +229,7 @@ core/                             portable C99, intended for the ESP32
 config/
   controls_thresholds.json        REAL config: all TBD (core refuses to run)
   simulation_example_only.json    SYNTHETIC values for demos/tests only
-  linkage_geometry_example_only.json  INVENTED linkage geometry for the Actuators tab
+  linkage_geometry_example_only.json  INVENTED linkage geometry for the Aero elements tab
 sim/active_aero_sim/              Python simulation (all decisions come from the C core)
   core.py                         ctypes binding (layout checked against C at load)
   sim.py                          Sim: vehicle signals + C core + plants, one tick at a time
@@ -224,14 +239,16 @@ sim/active_aero_sim/              Python simulation (all decisions come from the
   plot.py                         timeline PNGs
   track.py                        synthetic ~50 s autocross lap (arbitrary numbers)
 sim/scenarios/                    10 scripted scenarios (lap, inhibit, CAN, power cut, jam, dead switch, ...)
-sim/active_aero_sim/linkage.py    four-bar linkage kinematics for the Actuators tab (placeholder geometry)
-sim/dashboard/                    live web dashboard (stdlib server, index.html, actuators.js/.css)
+sim/active_aero_sim/linkage.py    four-bar linkage kinematics for the Aero elements tab (placeholder geometry)
+sim/active_aero_sim/motion_profile.py  servo move feasibility for the Actuator testing tab
+sim/dashboard/                    live web dashboard (stdlib server, index.html, actuators.js/.css, motor.js/.css)
 sim/pitwall/                      live telemetry: channel catalog, frame protocol, MoTeC reader,
                                   mock ESP32, receiver/alarms/recorder, dashboard service
 tests/                            pytest suite (drives the C core)
 scripts/run_scenario.py           CLI scenario runner
 scripts/motec_channel_inventory.py  verify which channels in a MoTeC export carry real data
 scripts/mock_esp32.py             mock ESP32 over real UDP / serial
+scripts/assetto_corsa/            KR27 driver-training car for Assetto Corsa (48/80 whp); see its README
 car_data/                         LOCAL ONLY (gitignored): MoTeC logs, MATLAB outputs, vehicle data; see its README
 docs/                             context PDF, decisions log
 ```
@@ -263,7 +280,7 @@ Steps 1, 3 and 4 are the Phase 2/6 adapters. The core itself should compile unch
 - **Pit wall (started):** telemetry protocol v1, mock ESP32, USB/UDP receivers, recorder. Next: ESP32 firmware
   sending frames over USB, then Wi-Fi; decode the M1 General 0x640 stream once its layout is supplied.
 - **Phase 2:** mock CAN layer (placeholder IDs and frame packing for MoTeC → ESP32 inputs and ESP32 → MoTeC status), per-signal update rates, wheel speeds.
-- **Phase 3–4:** richer plant (motor encoder vs output sensor through the linkage, current; the Actuators tab
+- **Phase 3–4:** richer plant (motor encoder vs output sensor through the linkage, current; the Aero elements tab
   is the starting point, see [docs/actuator_sim.md](docs/actuator_sim.md)) and fault monitors (linkage disconnect, stall/jam via current, frozen sensor, asymmetry policy). End-of-travel limit switches are done.
 - **Phase 5:** CSV log playback, regression reports.
 - **Phase 6:** ESP-IDF project wrapping the same core, watchdog, measured loop timing.

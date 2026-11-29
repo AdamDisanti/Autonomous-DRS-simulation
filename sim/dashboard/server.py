@@ -7,14 +7,17 @@ Two tabs:
       manual  - you drive the inputs with sliders / presets
       lap     - a synthetic ~50 s autocross lap (track.py) drives the inputs; you can
                 still inject faults mid-lap
-  Actuators     - side view of each aero element, its motor and linkage, driven by the
+  Aero elements - side view of each aero element, its motor and linkage, driven by the
                   same simulation as the DRS tab (placeholder geometry, see linkage.py)
+  Actuator testing - servo move feasibility (torque, RPM, inertia, accel/decel profile);
+                  stateless, POST /api/motion -> motion_profile.solve
   Pit wall      - live telemetry (MoTeC -> ESP32 -> laptop) from a mock ESP32 replaying
                   a real MoTeC log, or from a real board over USB serial / Wi-Fi UDP
 
 A background thread runs the Sim (C core + synthetic plant) at 1x-8x real time.
 The browser polls /api/state and posts to /api/control, /api/mode, /api/playback.
-The actuator tab polls /api/actuators; its script is sim/dashboard/actuators.js (served from /static/).
+The aero elements tab polls /api/actuators (sim/dashboard/actuators.js); the actuator testing
+tab posts to /api/motion (sim/dashboard/motor.js). Both scripts are served from /static/.
 The pit wall uses /api/pitwall/{state,catalog,ports} and posts to /api/pitwall/control.
 Standard library only. SIMULATION ONLY - arbitrary numbers.
 """
@@ -36,6 +39,7 @@ sys.path.insert(0, str(HERE.parent))
 
 from active_aero_sim.core import CHANNELS, SIGNALS  # noqa: E402
 from active_aero_sim.linkage import LinkageError, channel_view, load_geometry, pose  # noqa: E402
+from active_aero_sim.motion_profile import solve as solve_motion  # noqa: E402
 from active_aero_sim.plant import FAULTS as PLANT_FAULTS  # noqa: E402
 from active_aero_sim.scenario import load_config  # noqa: E402
 from active_aero_sim.sim import Sim  # noqa: E402
@@ -323,6 +327,9 @@ def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache):
                 msg = json.loads(self.rfile.read(n) or b"{}")
             except json.JSONDecodeError:
                 self._send(400, b"bad json", "text/plain")
+                return
+            if self.path == "/api/motion":  # stateless calculation, answers with the result
+                self._json(_clean(solve_motion(msg)))
                 return
             try:
                 if self.path == "/api/control":

@@ -33,6 +33,8 @@ header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 7px 14px; }
 .seg button.on { background: var(--teal); color: #04121a; font-weight: 700; }
+.seg.tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* four tabs: scroll, don't widen the page */
+.seg.tabs button { white-space: nowrap; flex: none; }
 button.mini { padding: 1px 8px; font-size: 10px; margin-left: 6px; }
 button.mini.on { background: var(--teal); color: #04121a; font-weight: 700; }
 .spacer { flex: 1; }
@@ -268,13 +270,15 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
 .chtable code { font-size: 11.5px; color: #b8c4d2; }
 </style>
 <link rel="stylesheet" href="/static/actuators.css">
+<link rel="stylesheet" href="/static/motor.css">
 </head>
 <body>
 <header>
   <div class="brand"><span class="num">39</span><div><h1>Active Aero Pit Wall</h1><small>UCF Knights Racing · DRS supervisor</small></div></div>
   <div class="seg tabs" id="tabSeg">
     <button data-tab="sim">DRS simulator</button>
-    <button data-tab="act">Actuators</button>
+    <button data-tab="act">Aero elements</button>
+    <button data-tab="motor">Actuator testing</button>
     <button data-tab="pit">Pit wall</button>
   </div>
   <span class="badge simonly">SIMULATION · ARBITRARY VALUES</span>
@@ -414,6 +418,7 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
 </main>
 
 <main id="viewAct" hidden><!-- built by actuators.js --></main>
+<main id="viewMotor" hidden><!-- built by motor.js --></main>
 
 <main id="viewPit" hidden>
   <div class="note p-link" id="staleServer" hidden style="font-size:13px;margin:0">
@@ -1283,6 +1288,7 @@ try { P.units = localStorage.getItem("pit.units") || "metric"; P.tab = localStor
 if (location.hash === "#pit") P.tab = "pit";
 if (location.hash === "#sim") P.tab = "sim";
 if (location.hash === "#act") P.tab = "act";
+if (location.hash === "#motor") P.tab = "motor";
 
 const ENGINE_TILES = ["coolant_temp_c", "oil_temp_c", "oil_pressure_kpa", "fuel_pressure_kpa", "lambda", "battery_v"];
 const INJ_GROUPS = [
@@ -1341,13 +1347,14 @@ function setTab(t) {
   P.tab = t;
   $("viewSim").hidden = t !== "sim";
   $("viewAct").hidden = t !== "act";
+  $("viewMotor").hidden = t !== "motor";
   $("viewPit").hidden = t !== "pit";
-  document.querySelectorAll(".simonly").forEach(e => e.hidden = t === "pit");
+  document.querySelectorAll(".simonly").forEach(e => e.hidden = t === "pit" || t === "motor");  // motor tab doesn't use the live sim
   document.querySelectorAll(".pitonly").forEach(e => e.hidden = t !== "pit");
   document.querySelectorAll("#tabSeg button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   try { localStorage.setItem("tab", t); } catch (e) { /* storage blocked */ }
   history.replaceState(null, "", "#" + t);
-  ({ pit: pollPit, act: pollAct, sim: poll })[t]();
+  ({ pit: pollPit, act: pollAct, sim: poll, motor: showMotor })[t]();
 }
 document.querySelectorAll("#tabSeg button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
 $("toSim").onclick = e => { e.preventDefault(); setTab("sim"); window.scrollTo(0, 0); };
@@ -1851,14 +1858,15 @@ $("ldSpeed").onchange = e => {
 for (const ev of ["pointerup", "touchend", "mouseup"]) document.addEventListener(ev, () => { P.ld.dragging = false; });
 $("ldReset").onclick = () => { P.ld.pending = null; pitPost({ ld_entry_kmh: Math.round(P.cat.ld_entry_kmh_default) }); };
 
-// Start once actuators.js (loaded after this script) has defined pollAct.
+// Start once actuators.js and motor.js (loaded after this script) have defined pollAct and showMotor.
 window.addEventListener("DOMContentLoaded", () => {
-  if (!["sim", "act", "pit"].includes(P.tab)) P.tab = "sim";
+  if (!["sim", "act", "motor", "pit"].includes(P.tab)) P.tab = "sim";
   setTab(P.tab);
-  setInterval(() => ({ pit: pollPit, act: pollAct, sim: poll })[P.tab](), 100);
+  setInterval(() => ({ pit: pollPit, act: pollAct, sim: poll })[P.tab]?.(), 100);
   requestAnimationFrame(animate);
 });
 </script>
 <script src="/static/actuators.js"></script>
+<script src="/static/motor.js"></script>
 </body>
 </html>

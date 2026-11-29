@@ -1,6 +1,6 @@
 # Actuator and linkage visualizer: starting point
 
-This is the handoff for building out the **Actuators** tab: a view of each aero element, its actuator
+This is the handoff for building out the **Aero elements** tab: a view of each aero element, its actuator
 and its linkage, driven by the same simulation as the DRS simulator tab. A minimal working version
 already exists so you can start by changing things rather than wiring things up.
 
@@ -15,12 +15,50 @@ already exists so you can start by changing things rather than wiring things up.
 3. Double-click `start-windows.bat` or `start-mac.command` (or run `py aero.py` / `python3 aero.py`).
    The first run downloads the C compiler and packages into the project folder, builds the core, and
    opens the dashboard at `http://127.0.0.1:8050`.
-4. Click the **Actuators** tab. Use the **Straight** and **Hard brake** presets to move the wings between HDF
+4. Click the **Aero elements** tab. Use the **Straight** and **Hard brake** presets to move the wings between HDF
    and LD, then try the per-channel fault buttons (Jam is the most interesting one).
 
 Run `python aero.py test` before you push. It runs the C smoke test and the whole pytest suite.
 
-## What's there now
+## Actuator testing tab
+
+The **Actuator testing** tab was built from your servo motion simulator spec. It answers one question: can a
+motor with this peak torque and max RPM swing this inertia through this angle in this accel/decel profile?
+It's stateless and separate from the live simulation. On top of the six motion inputs, an **Electrical
+estimate** section takes four more: supply voltage, supply wiring resistance (out and back), Kt and winding
+resistance.
+
+```
+sim/active_aero_sim/motion_profile.py   the physics: solve(inputs) -> profile, torques, feasibility, series
+sim/dashboard/motor.js, motor.css       the tab: six inputs, verdict, results, three linked charts
+tests/test_motion_profile.py            hand-calculation, cruise, infeasible, bad-input and endpoint tests
+```
+
+How the profile is built: peak speed comes from the travel and the two times, `θ = ω_peak (t_acc + t_dec) / 2`.
+If that's above max RPM, the move accelerates to max RPM in the requested time, cruises, and decelerates in the
+requested time; the cruise covers whatever travel is left. Torque per phase is `τ = J α`. If either is above
+peak torque, the move is reported not feasible with the torque it needs. The profile is never changed to fit.
+"Fastest possible move" is a reference: full torque both ways, capped at max RPM.
+
+Electrical model (DC-motor equivalent): motor current `I = τ / Kt`, voltage the motor needs
+`V = I R_winding + Kt ω`, and a lossless driver, so the supply current satisfies
+`V I = (V_s − I_s R_wiring) I_s`. The move is electrically infeasible if the motor needs more voltage than
+reaches it, or more power than the wiring can pass (`V_s² / 4 R_wiring`). Inductance, driver losses, controller
+idle current and current limits are ignored. Braking power is assumed to flow back into the supply, which a
+boost converter usually can't accept, so the page reports that energy rather than hiding it. A test checks the
+energy balance: energy drawn minus energy returned equals winding plus wiring heat.
+
+The page posts the six inputs to `POST /api/motion` on every edit:
+`{peak_torque_nm, max_rpm, inertia_kgm2, accel_ms, decel_ms, travel_deg}`. It gets back the results and a
+`series` of `t_ms, pos_deg, rpm, torque_nm`, with both sides of each torque step, or `{errors: {field: message}}`.
+With the electrical inputs (`supply_v, wiring_ohm, kt_nm_per_a, winding_ohm`) it also returns an `electrical`
+summary and adds `motor_current_a, supply_current_a, wiring_drop_v, motor_voltage_v, actuator_voltage_v, power_w`
+to the series.
+
+Natural next steps once the Aero elements tab has a motor model: add the gear ratio and linkage mechanical
+advantage, the aero hinge moment and the rotor inertia, so the same check works for the real loaded wing.
+
+## Aero elements tab: what's there now
 
 ```
 config/linkage_geometry_example_only.json   placeholder geometry per channel (edit this freely)
@@ -91,12 +129,14 @@ instead of guessing them. Placeholder values must stay clearly labelled as inven
 
 - Work on a branch and open a pull request into `main`:
   `git switch -c actuator-viz`, commit, `git push -u origin actuator-viz`, then open the PR on GitHub.
-- Your files are the ones listed above. Keep the tab's code in `actuators.js` / `actuators.css` rather than
-  `index.html`, which changes often. The only hooks in `index.html` are the tab button, the empty
-  `<main id="viewAct">`, the two `/static/` includes and the `pollAct` dispatch in `setTab`.
-- `actuators.js` shares one global scope with `index.html`'s script. Prefix new top-level names with `act`
-  or put them on the `A` object to avoid name clashes, which stop the whole page from loading.
-- If you change `/api/actuators`, update the table above and `tests/test_linkage.py`.
+- Your files are the ones listed above. Keep each tab's code in its own `.js` / `.css` rather than
+  `index.html`, which changes often. The only hooks in `index.html` are the tab buttons, the empty
+  `<main id="viewAct">` / `<main id="viewMotor">`, the `/static/` includes and the `pollAct` / `showMotor`
+  dispatch in `setTab`.
+- These scripts share one global scope with `index.html`'s script. Prefix new top-level names (`act…` in
+  `actuators.js`, `motor…` in `motor.js`) to avoid name clashes, which stop the whole page from loading.
+- If you change `/api/actuators` or `/api/motion`, update this doc and `tests/test_linkage.py` /
+  `tests/test_motion_profile.py`.
 - The C core (`core/`) is the supervisor that goes on the ESP32. Changes there need the software lead's review.
 - Never commit CAD files, `car_data/`, or anything from `Lap sim/`. `.gitignore` already covers these. Note
   that the GitHub repo is public.

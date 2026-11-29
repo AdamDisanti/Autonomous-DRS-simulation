@@ -1,5 +1,5 @@
 /* ======================================================================
-   Actuators tab: side view of each aero element, its motor and linkage.
+   Aero elements tab: side view of each aero element, its motor and linkage.
 
    STARTER VIEW for the actuator/linkage visualizer. Geometry is invented
    (config/linkage_geometry_example_only.json); the kinematics live in

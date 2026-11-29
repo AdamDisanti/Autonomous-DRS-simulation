@@ -1,0 +1,61 @@
+/* Actuator testing tab (see motor.js). Uses the colour tokens defined in index.html. */
+#viewMotor { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); align-items: start; }
+#viewMotor[hidden] { display: none; }
+.motor-col { display: grid; gap: 14px; min-width: 0; }
+#motorCharts, #motorElecCharts { position: relative; }
+#motorElecCharts { margin-top: 12px; }
+.card h2.motor-sub { margin-top: 16px; }
+@media (max-width: 860px) {  /* one column: inputs, verdict, results, charts, then assumptions */
+  #viewMotor { grid-template-columns: minmax(0, 1fr); }
+  .motor-col { display: contents; }
+  .motor-assume { order: 1; }
+}
+.motor-field { display: grid; gap: 4px; margin-bottom: 12px; }
+.motor-field > span:first-child { color: var(--muted); font-size: 12px; }
+.motor-box { display: flex; align-items: center; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; }
+.motor-box:focus-within { border-color: var(--teal); }
+.motor-box input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--ink); font: inherit;
+  font-size: 16px; font-weight: 700; padding: 8px 10px; font-variant-numeric: tabular-nums; outline: none; }
+.motor-box input.bad { color: var(--bad); }
+.motor-box em { font-style: normal; color: var(--muted); padding-right: 10px; }
+.motor-err { color: var(--bad); min-height: 0; }
+.motor-err:empty { display: none; }
+.motor-note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.motor-verdict { border-width: 2px; }
+.motor-verdict.ok { border-color: var(--good); }
+.motor-verdict.no { border-color: var(--bad); }
+.motor-verdict p { margin: 6px 0 0; }
+.motor-big { font-size: 22px; font-weight: 800; }
+.motor-verdict.ok .motor-big { color: var(--good); }
+.motor-verdict.no .motor-big { color: var(--bad); }
+.motor-issue { color: var(--bad); font-weight: 600; }
+.motor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.motor-grid div { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.motor-grid div.over { border-color: var(--bad); }
+.motor-grid span { display: block; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
+.motor-grid b { font-variant-numeric: tabular-nums; font-size: 15px; }
+.motor-grid small { display: block; color: var(--muted); font-weight: 400; font-size: 11px; }
+.motor-grid small.bad { color: var(--bad); font-weight: 700; }
+.motor-assume ul { margin: 0; padding-left: 18px; }
+.motor-assume li { margin-bottom: 4px; }
+.motor-legend { display: flex; gap: 12px; text-transform: none; letter-spacing: 0; font-weight: 400; flex-wrap: wrap; }
+.motor-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.motor-legend i { width: 12px; height: 10px; border-radius: 2px; display: inline-block; }
+.motor-legend i.lim { height: 0; border-top: 2px dashed var(--muted); border-radius: 0; }
+.motor-chart { display: block; margin-bottom: 6px; touch-action: pan-y; }
+.motor-title { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.motor-phase { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.motor-tick { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.motor-gridline { stroke: var(--line); stroke-width: 1; }
+.motor-zero { stroke: #3a4757; stroke-width: 1; }
+.motor-limit { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.motor-limit-lbl { fill: var(--muted); font-size: 10.5px; }
+.motor-line { fill: none; stroke-width: 2; stroke-linejoin: round; }  /* stroke colour set per series in motor.js */
+.motor-over-lbl { fill: var(--bad); font-size: 11px; font-weight: 700; }
+.motor-cursor { stroke: var(--ink); stroke-width: 1; opacity: .5; }
+.motor-dot { stroke: var(--panel); stroke-width: 2; }
+.motor-tip { position: absolute; top: 22px; z-index: 2; pointer-events: none; background: #0f151c; border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.4); min-width: 210px; }
+.motor-tip div { display: flex; justify-content: space-between; gap: 12px; }
+.motor-tip span { color: var(--muted); }
+.motor-tip b { font-variant-numeric: tabular-nums; }
