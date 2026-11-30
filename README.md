@@ -112,6 +112,17 @@ and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS p
 - **Engine:** coolant, oil temp, oil pressure, fuel pressure, lambda/AFR, battery, with alarm zones.
 - **Tires & wheels:** temp, pressure and wheel speed per corner. Most corners read "no sensor" today.
 - **Active aero:** state, reason, per-wing position and limit switches, faults; GPS track map; G-G plot.
+- **Lap-time sim** (in the Active aero card): type HDF and LD **Cl, Cd, aero balance (front %) and reference
+  area**, plus the DRS-open **throttle ≥, brake ≤ and steering ≤** limits next to the *DRS opens above* slider
+  (which sets the lap sim's speed trigger too), pick a track and press **▶ Rerun lap sim** (or Enter). You get the
+  lap time, the change from the previous run, the gain over the same car locked in HDF, how often the DRS opened,
+  and a speed-vs-distance chart. Defaults are the team aero map (D19) and the workbench's triggers. The model
+  ([sim/active_aero_sim/lapsim.py](sim/active_aero_sim/lapsim.py)) is a quick point-mass sim tuned to the MATLAB
+  workbench's locked-HDF laps, so trust the differences between runs more than absolute times. **Check in MATLAB**
+  runs the same inputs on the friend's workbench in the background (about a minute; needs MATLAB and the local
+  `Lap sim/` folder) and draws its speed trace on the same chart. The Autocross/Endurance tracks are read from
+  `car_data/tracks/lapsim_*.csv` (racing lines extracted from workbench runs); without `car_data/` only the
+  invented synthetic track is offered.
 - **Satellite map:** the GPS trace is drawn over Esri satellite imagery (toggle *Satellite* on the map card).
   Tiles are saved to `results/map_tiles/` as they are viewed, so open the MoTeC replay once while online and
   the parking lot still shows at the track without internet. It is turned off for the MATLAB source, whose GPS

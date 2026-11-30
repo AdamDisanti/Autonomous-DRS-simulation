@@ -1,0 +1,49 @@
+/* Pit wall lap-time sim (lapsim.js), inside the Active aero card. */
+.lsrow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; align-items: start; }
+@media (max-width: 520px) { .lsrow { grid-template-columns: 1fr; } }
+.lsrow .slider { margin-bottom: 0; }
+.lstrig { background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; display: grid; gap: 5px; }
+.lsk { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.lstrig label { display: grid; grid-template-columns: 1fr 64px 46px; align-items: center; gap: 6px; font-size: 12px; }
+.lstrig label i { font-style: normal; color: var(--muted); font-size: 11px; }
+.lstrig small { color: #5f6d7f; font-size: 10.5px; }
+#lapsim input[type=number], .lstrig input[type=number] { width: 100%; padding: 4px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; box-sizing: border-box; }
+#lapsim input.bad, .lstrig input.bad { border-color: var(--bad); }
+
+.lsaero { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; table-layout: fixed; }
+.lsaero th { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; text-align: left; padding: 0 4px 4px; }
+.lsaero th:first-child { width: 42px; }
+.lsaero td { padding: 2px 4px; }
+.lsaero td:first-child { font-weight: 800; font-size: 11px; }
+.lsaero tr.hd td:first-child { color: var(--s-hdf); }
+.lsaero tr.ld td:first-child { color: var(--s-ld); }
+.lsderived { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.lsderived b { color: var(--ink); font-weight: 600; }
+
+.lsbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.lsbar select { padding: 6px 8px; }
+.lsbar .grow { flex: 1; }
+.lsbar button { padding: 6px 11px; }
+
+.lsres { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: end; margin-top: 12px; }
+.lslap { font: 800 34px/1 sans-serif; font-variant-numeric: tabular-nums; }
+.lslap small { font-size: 13px; color: var(--muted); font-weight: 700; margin-left: 3px; }
+.lsdeltas { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.lsdeltas b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.lsdeltas .faster { color: var(--good); } .lsdeltas .slower { color: var(--bad); }
+.lsmsg { font-size: 11.5px; margin-top: 6px; color: var(--muted); }
+.lsmsg.warn { color: var(--warn); }
+.lsmsg.err { color: var(--bad); }
+#lsChart { width: 100%; height: 170px; display: block; background: #0e141b; border-radius: 10px; margin-top: 10px; }
+.lsmat { font-size: 12px; margin-top: 8px; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); }
+.lsmat b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.lshist { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11.5px; }
+.lshist th { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; text-align: left; padding: 3px 5px; border-bottom: 1px solid var(--line); }
+.lshist td { padding: 3px 5px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lshist td.num { text-align: right; }
+.lshist tbody tr { cursor: pointer; }
+.lshist tbody tr:hover td { background: #1b2530; }
+.lshist tbody tr.cur td { color: var(--ink); font-weight: 700; }
+.lsfoot { font-size: 10.5px; color: #5f6d7f; margin-top: 8px; }
+.lsmat .warn { color: var(--warn); }

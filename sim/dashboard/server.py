@@ -19,6 +19,8 @@ The browser polls /api/state and posts to /api/control, /api/mode, /api/playback
 The aero elements tab polls /api/actuators (sim/dashboard/actuators.js); the actuator testing
 tab posts to /api/motion (sim/dashboard/motor.js). Both scripts are served from /static/.
 The pit wall uses /api/pitwall/{state,catalog,ports} and posts to /api/pitwall/control.
+Its lap-time sim (sim/dashboard/lapsim.js) uses GET /api/lapsim/info, POST /api/lapsim (stateless,
+answers with the result) and POST/GET /api/lapsim/matlab (background MATLAB workbench check).
 Standard library only. SIMULATION ONLY - arbitrary numbers.
 """
 from __future__ import annotations
@@ -37,7 +39,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
+from active_aero_sim import lapsim  # noqa: E402
 from active_aero_sim.core import CHANNELS, SIGNALS  # noqa: E402
+from active_aero_sim.lapsim_matlab import MatlabJob  # noqa: E402
 from active_aero_sim.linkage import LinkageError, channel_view, load_geometry, pose  # noqa: E402
 from active_aero_sim.motion_profile import solve as solve_motion  # noqa: E402
 from active_aero_sim.plant import FAULTS as PLANT_FAULTS  # noqa: E402
@@ -267,12 +271,41 @@ class LiveSim:
         return math.degrees(math.atan2(self.lap.y[j] - self.lap.y[i], self.lap.x[j] - self.lap.x[i]))
 
 
+class LapSimApi:
+    """Pit wall lap-time sim: quick Python model (lapsim.py) plus an optional MATLAB workbench check."""
+
+    def __init__(self) -> None:
+        self.tracks = lapsim.available_tracks()
+        self.matlab = MatlabJob()
+
+    def info(self) -> dict:
+        tracks = [{"id": t.id, "name": t.name, "length_m": round(t.s[-1] - t.s[0]), "closed": t.closed, "source": t.source}
+                  for t in self.tracks.values()]
+        return {"tracks": tracks, "defaults": lapsim.defaults(), "matlab": self.matlab.status()}
+
+    def _parse(self, msg: dict):
+        track = self.tracks.get(msg.get("track", ""))
+        if track is None:
+            raise ValueError(f"unknown track {msg.get('track')!r}")
+        return (track, *lapsim.parse_request(msg))
+
+    def run(self, msg: dict) -> dict:
+        track, hd, ld, trig = self._parse(msg)
+        return lapsim.simulate(track, hd, ld, trig)
+
+    def matlab_start(self, msg: dict) -> None:
+        track, hd, ld, trig = self._parse(msg)
+        self.matlab.start(hd, ld, trig, track.id)
+
+
 TILE_PATH = re.compile(r"^/api/tiles/(\d+)/(\d+)/(\d+)$")
 STATIC_PATH = re.compile(r"^/static/([\w-]+\.(js|css))$")
 STATIC_TYPES = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 
 
-def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache):
+def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache, laps: LapSimApi | None = None):
+    laps = laps or LapSimApi()
+
     def page() -> bytes:  # re-read each time so HTML edits show on refresh
         return (HERE / "index.html").read_bytes()
 
@@ -312,6 +345,10 @@ def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache):
                 self._json(pit.catalog())
             elif self.path == "/api/pitwall/ports":
                 self._json(pit.ports())
+            elif self.path == "/api/lapsim/info":
+                self._json(laps.info())
+            elif self.path == "/api/lapsim/matlab":
+                self._json(_clean(laps.matlab.status()))
             elif m := TILE_PATH.match(self.path):
                 data = tiles.get(*map(int, m.groups()))
                 if data:
@@ -330,6 +367,16 @@ def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache):
                 return
             if self.path == "/api/motion":  # stateless calculation, answers with the result
                 self._json(_clean(solve_motion(msg)))
+                return
+            if self.path in ("/api/lapsim", "/api/lapsim/matlab"):  # answer with the result or a 400 reason
+                try:
+                    if self.path == "/api/lapsim":
+                        self._json(_clean(laps.run(msg)))
+                    else:
+                        laps.matlab_start(msg)
+                        self._json(_clean(laps.matlab.status()))
+                except (TypeError, ValueError, KeyError) as e:
+                    self._send(400, str(e).encode(), "text/plain")
                 return
             try:
                 if self.path == "/api/control":

@@ -271,6 +271,7 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
 </style>
 <link rel="stylesheet" href="/static/actuators.css">
 <link rel="stylesheet" href="/static/motor.css">
+<link rel="stylesheet" href="/static/lapsim.css">
 </head>
 <body>
 <header>
@@ -522,12 +523,22 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
       <div class="fact"><div class="k">Actuator power</div><div class="v" id="pfPower">—</div></div>
       <div class="fact"><div class="k">Driver inhibit</div><div class="v" id="pfInh">—</div></div>
     </div>
-    <div class="slider" style="margin-top:12px">
-      <div class="top"><b>DRS opens above</b><output id="ldOut">—</output></div>
-      <input type="range" id="ldSpeed" step="1">
-      <small id="ldNote"></small>
-      <div style="margin-top:4px"><button id="ldReset" style="padding:3px 9px;font-size:11.5px">Reset to config</button></div>
+    <div class="lsrow">
+      <div class="slider">
+        <div class="top"><b>DRS opens above</b><output id="ldOut">—</output></div>
+        <input type="range" id="ldSpeed" step="1">
+        <small id="ldNote"></small>
+        <div style="margin-top:4px"><button id="ldReset" style="padding:3px 9px;font-size:11.5px">Reset to config</button></div>
+      </div>
+      <div class="lstrig" title="DRS-open conditions for the lap-time sim (workbench controller gates). Closing thresholds keep the workbench's gaps to these.">
+        <div class="lsk">and only when <span class="tag est">lap sim only</span></div>
+        <label>Throttle ≥ <input type="number" id="lsThr" min="0" max="100" step="5"><i>%</i></label>
+        <label>Brake ≤ <input type="number" id="lsBrk" min="0" max="100" step="1"><i>%</i></label>
+        <label>Steering ≤ <input type="number" id="lsStr" min="0" max="45" step="0.5"><i>°</i></label>
+        <small id="lsStrNote"></small>
+      </div>
     </div>
+    <div id="lapsim"><!-- built by lapsim.js: aero map inputs, rerun, results --></div>
     <div id="pChans" style="margin-top:10px"></div>
     <div class="chips" id="pChips"></div>
   </section>
@@ -1868,5 +1879,6 @@ window.addEventListener("DOMContentLoaded", () => {
 </script>
 <script src="/static/actuators.js"></script>
 <script src="/static/motor.js"></script>
+<script src="/static/lapsim.js"></script>
 </body>
 </html>
