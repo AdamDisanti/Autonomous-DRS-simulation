@@ -45,7 +45,7 @@ map one-to-one in the order of the tables below).
 | kr27-01SWITCH-iter | `2026-12-04_switching` | lap time vs switching quality; perfect-preview DRS zones benchmark |
 | kr27-01ZONE-iter | `2026-12-04_zones` | distance-based DRS zones (kr27-01ZONE-dec): zone map, corner-exit gates, position error |
 | kr27-02ZONE-iter | `kr27-02ZONE-iter` | zones on straights only (reference lap below 0.6 / 1.0 g) and pre-close variants (evidence; kr27-01ZONE-dec keeps no pre-close) |
-| kr27-03ZONE-iter | `kr27-03ZONE-iter` | refinement: straights limit 0.8–1.2 g, zones ≥ 0.25–0.5 s, pre-close none/all, 150 ms actuator |
+| kr27-03ZONE-iter | `kr27-03ZONE-iter` | refinement: straights limit 0.8–1.2 g, zones ≥ 0.25–0.5 s, pre-close none/all, 150 ms actuator. **Result (endurance, no pre-close, 2 kg / 300 ms):** straights < 1.0 g, ≥ 0.5 s stays the default: +0.191 s vs locked, 0 cancelled, 2.7 s/lap rear-light cornering. < 0.8 g trades ~0.03 s for 40–60% less rear-light time (the balance-conservative option). < 1.2 g gains +0.017 s but adds rear-light time. Zones shorter than 0.4 s cause cancellations and unsettled laps. A 150 ms actuator adds ~0.03 s (+0.220). Autocross stays ≈ break-even vs no hardware (best −0.005 s). Same aero map as M3 Table 20. |
 
 New studies are named with their ID, e.g. `aero.py matlab study zones --name kr27-02ZONE-iter`.
 
