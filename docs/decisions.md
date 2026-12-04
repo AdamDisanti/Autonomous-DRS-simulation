@@ -44,6 +44,8 @@ map one-to-one in the order of the tables below).
 | kr27-03HW-iter | `2026-11-29_aoa_hardware` | mass × actuator time × drag cut, AoA map |
 | kr27-01SWITCH-iter | `2026-12-04_switching` | lap time vs switching quality; perfect-preview DRS zones benchmark |
 | kr27-01ZONE-iter | `2026-12-04_zones` | distance-based DRS zones (kr27-01ZONE-dec): zone map, corner-exit gates, position error |
+| kr27-02ZONE-iter | `kr27-02ZONE-iter` | zones on straights only (reference lap below 0.6 / 1.0 g) and pre-close variants (evidence; kr27-01ZONE-dec keeps no pre-close) |
+| kr27-03ZONE-iter | `kr27-03ZONE-iter` | refinement: straights limit 0.8–1.2 g, zones ≥ 0.25–0.5 s, pre-close none/all, 150 ms actuator |
 
 New studies are named with their ID, e.g. `aero.py matlab study zones --name kr27-02ZONE-iter`.
 

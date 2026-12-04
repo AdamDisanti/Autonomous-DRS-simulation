@@ -308,6 +308,13 @@ STATIC_PATH = re.compile(r"^/static/([\w-]+\.(js|css))$")
 STATIC_TYPES = {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
 
 
+class DashboardServer(ThreadingHTTPServer):
+    # socketserver's default listen backlog is 5: a page load fires ~15 requests on top of the 10 Hz polls,
+    # and macOS resets the overflow (scripts/stylesheets then fail to load at random).
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache, laps: LapSimApi | None = None):
     laps = laps or LapSimApi()
 
@@ -433,7 +440,7 @@ def main() -> None:
             time.sleep(0.01)
 
     threading.Thread(target=loop, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live, pit, TileCache(HERE.parents[1] / "results" / "map_tiles")))
+    server = DashboardServer(("127.0.0.1", args.port), make_handler(live, pit, TileCache(HERE.parents[1] / "results" / "map_tiles")))
     print(f"Active aero dashboard (SIMULATION ONLY): http://127.0.0.1:{args.port}  (Ctrl+C to stop)", flush=True)
     try:
         server.serve_forever()
