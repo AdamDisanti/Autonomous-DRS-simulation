@@ -928,7 +928,7 @@ def main() -> None:
                     help="parallel MATLABs (default: what this computer's cores and memory allow)")
     zo.add_argument("--resume", action="store_true")
     zo.add_argument("--dry-run", action="store_true", help="write the task list and stop")
-    zo.add_argument("--variant", choices=("power-on", "straights", "refine"), default="power-on",
+    zo.add_argument("--variant", choices=("power-on", "straights", "refine", "debounce"), default="power-on",
                     help="straights: zones also below a lateral-g limit, with pre-close variants (kr27-02ZONE-iter)")
     s = sub.add_parser("summary")
     s.add_argument("study")

@@ -142,7 +142,10 @@ def openings_of(r: dict) -> list[dict]:
 def metrics(r: dict) -> dict:
     ops = openings_of(r)
     holds = [0.0 if o.get("aborted") else float(o.get("hold_s") or 0.0) for o in ops]
-    return {"n_open": len(ops), "aborted": sum(bool(o.get("aborted")) for o in ops),
+    # bounce: DRS opening again less than 1 s after it got back to HD (the stutter the driver feels)
+    reopen = sum(1 for x, y in zip(ops, ops[1:])
+                 if float(y.get("open_cmd_s") or 0) - float(x.get("hd_reached_s") or x.get("close_cmd_s") or 0) < 1.0)
+    return {"n_open": len(ops), "aborted": sum(bool(o.get("aborted")) for o in ops), "reopen_1s": reopen,
             "min_hold_s": min(holds) if holds else None,
             "median_hold_s": statistics.median(holds) if holds else None,
             "total_hold_s": sum(holds), "holds": holds,
