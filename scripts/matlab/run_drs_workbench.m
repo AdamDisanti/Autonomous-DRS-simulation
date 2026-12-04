@@ -1,4 +1,4 @@
-function summary = run_drs_workbench(workbench_root, config_json, out_root, scenarios)
+function summary = run_drs_workbench(workbench_root, config_json, out_root, scenarios, patched_dir)
 %RUN_DRS_WORKBENCH Run the DRS workbench lap sim (Lap sim/drs_workbench) for any saved config JSON.
 % Same path as the workbench's Run_Current_DRS_Model, but the config file and output folder are
 % arguments, so team configs run without editing its CURRENT_CONFIG.json. Batch example:
@@ -9,6 +9,8 @@ function summary = run_drs_workbench(workbench_root, config_json, out_root, scen
 if nargin < 4, scenarios = {'active', 'locked_hd', 'static_hd'}; end
 if ischar(scenarios), scenarios = {scenarios}; end
 addpath(fullfile(workbench_root, 'engine'));
+% optional patched engine copy (scripts/workbench_patch.py, e.g. DRS zones) goes in front of the stock engine
+if nargin >= 5 && ~isempty(patched_dir), addpath(patched_dir); end
 w = jsondecode(fileread(config_json));
 summary = struct('config', {}, 'scenario', {}, 'lap_time_s', {}, 'converged', {}, 'out_dir', {});
 for k = 1:numel(scenarios)

@@ -6,6 +6,10 @@ swaps in the pit wall's aero map and DRS triggers, and runs the 'active' and
 One job at a time; slow (MATLAB start-up plus two laps). Only works on a machine with MATLAB and
 the (gitignored) workbench folder. Lap times are the workbench's research estimates.
 
+DRS zones (kr27-01ZONE-dec, default): the locked-HD lap runs first, the zone map is taken from its trace
+with the same rule as the Python model (lapsim.zone_map / scripts/drs_zones.build_zone_map), then the
+active lap runs on the patched workbench engine (scripts/workbench_patch.py) with zone_map_enabled.
+
 Mapping of the pit wall inputs onto the workbench config:
   * aero: the workbench has one reference area, so LD is re-referenced to the HD area keeping
     CL*A and CD*A (the same thing the team config does by hand for kr27-01AERO-dec).
@@ -18,13 +22,15 @@ from __future__ import annotations
 import csv
 import json
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
 
 from . import matlab_env
-from .lapsim import AeroMode, Triggers
+from .lapsim import AeroMode, Triggers, ZoneSettings
+from .zones import zones_from_lap
 from .matlab_env import ROOT, WORKBENCH, find_matlab, mq
 
 BASE_CONFIG = matlab_env.CURRENT_CONFIG
@@ -51,13 +57,22 @@ def availability() -> tuple[bool, str]:
     return matlab_env.availability(BASE_CONFIG)
 
 
-def run_workbench(cfg_path: Path, out: Path, scenarios=("active", "locked_hd"), timeout_s: float = 1800) -> dict:
+def patched_engine() -> Path:
+    """Build (or reuse) the patched AVD_ActiveAero.m that knows DRS zones."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import workbench_patch  # noqa: PLC0415 - lives in scripts/, used only when MATLAB runs
+    return workbench_patch.build()
+
+
+def run_workbench(cfg_path: Path, out: Path, scenarios=("active", "locked_hd"), timeout_s: float = 1800,
+                  patched: Path | None = None) -> dict:
     """Run one workbench config headless (scripts/matlab/run_drs_workbench.m) and return
     {scenario: {"lap_time_s", "converged"}}. Output files land in out/<scenario>/, log in out/matlab.log."""
     out.mkdir(parents=True, exist_ok=True)
     cell = "{" + ",".join(f"'{s}'" for s in scenarios) + "}"
     script = (matlab_env.workbench_paths_script() +
-              f"run_drs_workbench({mq(WORKBENCH)}, {mq(cfg_path)}, {mq(out)}, {cell});")
+              f"run_drs_workbench({mq(WORKBENCH)}, {mq(cfg_path)}, {mq(out)}, {cell}"
+              + (f", {mq(patched)}" if patched else "") + ");")
     with (out / "matlab.log").open("w") as log:
         proc = subprocess.run(matlab_env.batch_command(script), cwd=ROOT, stdout=log,
                               stderr=subprocess.STDOUT, timeout=timeout_s)
@@ -89,6 +104,31 @@ def build_config(base: dict, hd: AeroMode, ld: AeroMode, trig: Triggers, track: 
         for k in followers:
             th[k] = max(0.0, th[k] + delta)
     return cfg
+
+
+def zone_config(cfg: dict, trig: Triggers, zs: ZoneSettings, zone_map_m: list) -> dict:
+    """Switch a built config to DRS zones (as scripts/drs_zones.zone_config, no pre-close)."""
+    cfg = json.loads(json.dumps(cfg))
+    th, tm = cfg["thresholds"], cfg["timing"]
+    th.update(zone_enter_speed_kmh=zs.speed_kmh, zone_enter_throttle_pct=zs.throttle_pct,
+              zone_enter_max_abs_ay_g=min(zs.ay_g, th["ld_exit_abs_ay_g"]),
+              zone_enter_max_abs_steer_deg=th["ld_exit_abs_steer_deg"] - 0.3)
+    th["ld_exit_speed_kmh"] = min(th["ld_exit_speed_kmh"], zs.speed_kmh - 5)
+    th["ld_exit_throttle_pct"] = min(th["ld_exit_throttle_pct"], zs.throttle_pct - 10)
+    tm.update(zone_map_enabled=True, zone_map_m=zone_map_m or [[-1.0, -1.0]], zone_position_bias_m=0.0, zone_preview=False)
+    cfg["name"] += " · DRS zones"
+    return cfg
+
+
+def zone_map_from_trace(out_dir: Path, zs: ZoneSettings, brake_pct: float) -> list[list[float]]:
+    """Zones from a workbench lap trace (the locked-HD reference lap)."""
+    with next(out_dir.glob("*_lap_trace.csv")).open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    col = lambda k: [float(r[k]) for r in rows]  # noqa: E731
+    zm = zones_from_lap(col("Distance_m"), col("Time_s"), [x / 100 for x in col("TPS_percent")],
+                        [x / 100 for x in col("BPS_normalized_percent")], min_len_s=zs.min_len_s, throttle_on=0.30,
+                        brake_off=brake_pct / 100, lat_g=col("Ay_g"), max_lat_g=zs.map_max_lat_g or None)
+    return [[round(a, 2), round(b, 2)] for a, b in zm.zones]
 
 
 def _read_trace(out_dir: Path, max_pts: int = 700) -> dict | None:
@@ -143,7 +183,7 @@ class MatlabJob:
             st.pop("_t0", None)
         return {**st, "available": ok, "reason": why, "tracks": list(TRACKS)}
 
-    def start(self, hd: AeroMode, ld: AeroMode, trig: Triggers, track: str) -> None:
+    def start(self, hd: AeroMode, ld: AeroMode, trig: Triggers, track: str, zs: ZoneSettings | None = None) -> None:
         ok, why = availability()
         if not ok:
             raise ValueError(why)
@@ -158,17 +198,29 @@ class MatlabJob:
             cfg_path.write_text(json.dumps(build_config(json.loads(BASE_CONFIG.read_text()), hd, ld, trig, track), indent=1))
             self._state = {"status": "running", "_t0": self._clock(), "track": track,
                            "out_dir": str(out.relative_to(ROOT)),
-                           "inputs": {"hd": asdict(hd), "ld": asdict(ld), "triggers": asdict(trig)}}
-        threading.Thread(target=self._run, args=(out, cfg_path, track), daemon=True).start()
+                           "inputs": {"hd": asdict(hd), "ld": asdict(ld), "triggers": asdict(trig),
+                                      "zones": asdict(zs) if zs else None}}
+        threading.Thread(target=self._run, args=(out, cfg_path, track, trig, zs), daemon=True).start()
 
-    def _run(self, out: Path, cfg_path: Path, track: str) -> None:
+    def _run(self, out: Path, cfg_path: Path, track: str, trig: Triggers | None = None,
+             zs: ZoneSettings | None = None) -> None:
         t0 = self._clock()
         try:
-            laps = run_workbench(cfg_path, out, ("active", "locked_hd"), timeout_s=900)
+            zmap = None
+            if zs is None:
+                laps = run_workbench(cfg_path, out, ("active", "locked_hd"), timeout_s=900)
+            else:  # zones: reference lap first, map from it, then the active lap on the patched engine
+                eng = patched_engine()
+                laps = run_workbench(cfg_path, out, ("locked_hd",), timeout_s=900, patched=eng)
+                zmap = zone_map_from_trace(out / "locked_hd", zs, trig.brake_pct)
+                cfg_path.write_text(json.dumps(zone_config(json.loads(cfg_path.read_text()), trig, zs, zmap), indent=1))
+                (out / "summary_locked.json").write_text((out / "summary.json").read_text())
+                laps |= run_workbench(cfg_path, out, ("active",), timeout_s=900, patched=eng)
             act, base = laps["active"], laps["locked_hd"]
             result = {"track": track, "lap_time_s": act["lap_time_s"], "locked_hd_lap_time_s": base["lap_time_s"],
                       "drs_gain_s": base["lap_time_s"] - act["lap_time_s"], "converged": bool(act["converged"]),
-                      "trace": _read_trace(out / "active"), "run_s": self._clock() - t0}
+                      "trace": _read_trace(out / "active"), "run_s": self._clock() - t0,
+                      "drs_mode": "zones" if zs else "reactive", "zones": zmap}
             try:  # make it watchable in the pit wall's MATLAB sim replay
                 result["replay_run"] = export_replay(out, f"workbench_{track}_{out.name}").name
             except Exception as e:  # noqa: BLE001 - the lap times still stand without the replay copy

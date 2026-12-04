@@ -96,6 +96,14 @@ linkage side views), **Actuator testing** (can a motor make a given move?) and *
 
 #### Pit wall tab
 
+**Lap sim panel: DRS zones first.** The lap-time panel runs DRS zones by default: zones come from the car's
+own locked-HDF lap, DRS opens inside them, and the reactive thresholds are the backup (also run alone for
+comparison). "Reactive only" runs the old strategy. **Check in MATLAB** does the same on the patched
+workbench: reference lap, zone map, then the active lap.
+
+**Calibrating zones from a MoTeC lap** (kr27-04ZONE-tbc): export one closed-wing lap from i2, then
+`python3 scripts/drs_calibrate.py <lap.csv> --name <track> --plot`.
+
 **DRS zones in the replay.** The mock ESP32 builds a zone map from the replayed lap (straights below 1.0 g,
 at least 0.5 s), tracks the position from the C125 Distance channel (or the lap sim's distance), and runs the
 supervisor on zones.

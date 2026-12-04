@@ -295,12 +295,12 @@ class LapSimApi:
         return (track, *lapsim.parse_request(msg))
 
     def run(self, msg: dict) -> dict:
-        track, hd, ld, trig = self._parse(msg)
-        return lapsim.simulate(track, hd, ld, trig)
+        track, hd, ld, trig, zs = self._parse(msg)
+        return lapsim.simulate(track, hd, ld, trig, zones=zs)
 
     def matlab_start(self, msg: dict) -> None:
-        track, hd, ld, trig = self._parse(msg)
-        self.matlab.start(hd, ld, trig, track.id)
+        track, hd, ld, trig, zs = self._parse(msg)
+        self.matlab.start(hd, ld, trig, track.id, zs)
 
 
 TILE_PATH = re.compile(r"^/api/tiles/(\d+)/(\d+)/(\d+)$")

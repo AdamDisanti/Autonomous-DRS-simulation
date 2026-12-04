@@ -1,11 +1,21 @@
-/* Pit wall lap-time sim: edit the aero map and the DRS-open triggers, rerun, compare lap times.
+/* Pit wall lap-time sim: edit the aero map and the DRS strategy, rerun, compare lap times.
+   DRS zones are the primary strategy (kr27-01ZONE-dec): zones come from the car's own locked-HDF lap
+   (straights), DRS opens inside them under the zone gates; the reactive triggers are the backup and
+   are also run alone for comparison. "Reactive only" runs the old strategy by itself.
    Python model: POST /api/lapsim (sim/active_aero_sim/lapsim.py, ~0.05-0.5 s).
    MATLAB check: POST /api/lapsim/matlab starts the friend's workbench in the background, GET polls it.
    Uses $, P, css, canvasCtx from index.html. The DRS-open speed comes from the "DRS opens above" slider. */
 (() => {
 const STEER_RATIO = 4.62;  // team workbench config, road wheel -> steering wheel
 const AERO_FIELDS = [["cl", "Cl", 0.05], ["cd", "Cd", 0.05], ["front_pct", "Front %", 0.5], ["area_m2", "Area m²", 0.01]];
-const L = { info: null, runs: [], cur: null, busy: false, mat: null, matTimer: null };
+const ZONE_FIELDS = [  // [key, label before, unit, step, min, max, tip]
+  ["map_max_lat_g", "straights below", "g", 0.1, 0, 3, "Zone map: the reference (wings closed) lap must stay below this lateral g. 0 = power-on stretches incl. corners."],
+  ["min_len_s", "at least", "s", 0.1, 0.1, 10, "Shortest stretch kept as a zone. Below ~0.4 s, openings get cancelled (kr27-03ZONE-iter)."],
+  ["speed_kmh", "· open above", "km/h", 5, 0, 200, "Inside a zone, DRS opens above this speed"],
+  ["throttle_pct", "throttle ≥", "%", 5, 0, 100, "... at or above this throttle"],
+  ["ay_g", "below", "g", 0.1, 0, 3, "... below this lateral g (it still closes under braking / the exit gates)"],
+];
+const L = { info: null, runs: [], cur: null, busy: false, mat: null, matTimer: null, mode: "zones" };
 try { L.runs = JSON.parse(localStorage.getItem("lapsimRuns") || "[]"); } catch { L.runs = []; }
 
 const fmtS = (v, d = 3) => v == null ? "—" : v.toFixed(d);
@@ -20,6 +30,14 @@ function build() {
       <thead><tr><th></th>${AERO_FIELDS.map(([, h]) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>
     </table>
     <div class="lsderived" id="lsDerived"></div>
+    <div class="lsmode">
+      <div class="seg" id="lsMode" role="group" aria-label="DRS strategy">
+        <button data-m="zones" title="DRS zones from the track (primary): opens on straights from the zone map, reactive thresholds as backup">DRS zones</button>
+        <button data-m="reactive" title="The old strategy alone: opens wherever the reactive thresholds hold">Reactive only</button>
+      </div>
+      <div class="lszone" id="lsZone">${ZONE_FIELDS.map(([k, lab, u, st, lo, hi, tip]) =>
+        `<label title="${tip}">${lab} <input type="number" id="lsz_${k}" step="${st}" min="${lo}" max="${hi}"><i>${u}</i></label>`).join("")}</div>
+    </div>
     <div class="lsbar">
       <select id="lsTrack" title="Track for the lap-time sim"></select>
       <button class="primary" id="lsRun" title="Rerun the Python lap sim with these values (Enter in any box)">▶ Rerun lap sim</button>
@@ -35,12 +53,13 @@ function build() {
     <canvas id="lsChart"></canvas>
     <div class="lsmat" id="lsMat" hidden></div>
     <table class="lshist" id="lsHist" hidden>
-      <thead><tr><th>#</th><th>Track</th><th>HDF Cl/Cd/F%</th><th>LD Cl/Cd/F%</th><th>Opens</th><th style="text-align:right">Lap</th><th style="text-align:right">vs prev</th></tr></thead>
+      <thead><tr><th>#</th><th>Track</th><th>HDF Cl/Cd/F%</th><th>LD Cl/Cd/F%</th><th>DRS strategy</th><th style="text-align:right">Lap</th><th style="text-align:right">vs prev</th></tr></thead>
       <tbody></tbody>
     </table>
     <div class="lsfoot">Quick point-mass model tuned to the MATLAB workbench's locked-HDF laps (autocross 41.3 s, endurance 126.6 s).
       Research estimate: trust the differences between runs more than the absolute time. Click a past run to load its values.</div>`;
   $("lsRun").onclick = run;
+  $("lsMode").onclick = e => { const b = e.target.closest("button"); if (b) { setMode(b.dataset.m); run(); } };
   $("lsMatlab").onclick = startMatlab;
   $("lsReset").onclick = () => { fill(L.info.defaults); derived(); };
   $("lsTrack").onchange = () => { renderMatlab(); run(); };
@@ -57,8 +76,17 @@ function build() {
   window.addEventListener("resize", () => L.cur && chart(L.cur));
 }
 
+function setMode(m) {
+  L.mode = m === "reactive" ? "reactive" : "zones";
+  for (const b of $("lsMode").children) { b.classList.toggle("on", b.dataset.m === L.mode); b.setAttribute("aria-pressed", b.dataset.m === L.mode); }
+  $("lsZone").classList.toggle("off", L.mode !== "zones");
+}
+
 function fill(d) {
   for (const m of ["hd", "ld"]) for (const [k] of AERO_FIELDS) $(`ls_${m}_${k}`).value = d[m][k];
+  const z = d.zones || L.info.defaults.zones;  // runs saved before zones existed: team zone defaults
+  for (const [k] of ZONE_FIELDS) $(`lsz_${k}`).value = z[k];
+  setMode(d.zones ? "zones" : d.drs_mode || "reactive");  // a run without zone inputs was reactive
   $("lsThr").value = d.triggers.throttle_pct;
   $("lsBrk").value = d.triggers.brake_pct;
   $("lsStr").value = d.triggers.steer_deg;
@@ -73,9 +101,11 @@ function speedTrigger() {  // the "DRS opens above" slider drives both the repla
 function read() {
   const num = el => { const v = parseFloat(el.value); const ok = Number.isFinite(v) && (el.min === "" || v >= +el.min) && (el.max === "" || v <= +el.max); el.classList.toggle("bad", !ok); return ok ? v : null; };
   const mode = m => Object.fromEntries(AERO_FIELDS.map(([k]) => [k, num($(`ls_${m}_${k}`))]));
-  const req = { track: $("lsTrack").value, hd: mode("hd"), ld: mode("ld"),
-    triggers: { speed_kmh: speedTrigger(), throttle_pct: num($("lsThr")), brake_pct: num($("lsBrk")), steer_deg: num($("lsStr")) } };
-  const bad = [req.hd, req.ld, req.triggers].some(o => Object.values(o).some(v => v == null));
+  const req = { track: $("lsTrack").value, hd: mode("hd"), ld: mode("ld"), drs_mode: L.mode,
+    triggers: { speed_kmh: speedTrigger(), throttle_pct: num($("lsThr")), brake_pct: num($("lsBrk")), steer_deg: num($("lsStr")) },
+    zones: Object.fromEntries(ZONE_FIELDS.map(([k]) => [k, num($(`lsz_${k}`))])) };
+  const bad = [req.hd, req.ld, req.triggers, L.mode === "zones" ? req.zones : {}].some(o => Object.values(o).some(v => v == null));
+  if (L.mode !== "zones") delete req.zones;
   return bad ? null : req;
 }
 
@@ -124,14 +154,17 @@ function show(res) {
   const d = [];
   const cls = v => v < -0.0005 ? "faster" : v > 0.0005 ? "slower" : "";
   if (res.prev_lap_s != null) { const x = res.lap_time_s - res.prev_lap_s; d.push(`<span>vs previous run <b class="${cls(x)}">${signed(x)} s</b></span>`); }
-  d.push(`<span>DRS gain vs locked HDF <b class="${cls(-res.drs_gain_s)}">${signed(-res.drs_gain_s)} s</b></span>`);
+  d.push(`<span>${res.drs_mode === "zones" ? "Zones" : "Reactive"} gain vs locked HDF <b class="${cls(-res.drs_gain_s)}">${signed(-res.drs_gain_s)} s</b></span>`);
+  if (res.reactive_gain_s != null) {
+    const x = res.drs_gain_s - res.reactive_gain_s;
+    d.push(`<span title="The same car with only the reactive thresholds (the old strategy, now the backup)">reactive only <b>${signed(-res.reactive_gain_s)} s</b> · zones ${x >= 0 ? "faster" : "slower"} by <b class="${cls(-x)}">${Math.abs(x).toFixed(3)} s</b></span>`);
+  }
   d.push(`<span>locked HDF <b>${res.locked_hd_lap_time_s.toFixed(3)} s</b></span>`);
   d.push(`<span>DRS fully open <b>${res.ld_time_pct.toFixed(0)}%</b> of the lap · opened <b>${res.ld_openings}</b>×` +
     (res.ld_aborted ? ` <span title="Started opening, then an immediate-HDF condition (cornering, braking, steering, lift) sent it back before it got there">(+${res.ld_aborted} cut short)</span>` : "") + `</span>`);
   d.push(`<span>top speed <b>${res.max_speed_kmh.toFixed(0)} km/h</b></span>`);
   $("lsDeltas").innerHTML = d.join("");
-  const t = res.inputs.triggers;
-  const note = `${res.track.name} · ${res.track.length_m} m · DRS opens above ${t.speed_kmh.toFixed(0)} km/h, throttle ≥ ${t.throttle_pct}%, brake ≤ ${t.brake_pct}%, steering ≤ ${t.steer_deg}° · run #${res.n} at ${res.when}`;
+  const note = `${res.track.name} · ${res.track.length_m} m · ${strategy(res.inputs, res.zones)} · run #${res.n} at ${res.when}`;
   if (!res.converged) msg(`Not fully settled: the DRS pattern flips between passes somewhere a gate sits right at its threshold (lap times within ${(res.unsettled_spread_s * 1000).toFixed(0)} ms; the slower one is shown). ${note}`, "warn");
   else msg(note);
   chart(res);
@@ -139,9 +172,16 @@ function show(res) {
   renderMatlab();
 }
 
+function strategy(inp, zones) {
+  const t = inp.triggers, z = inp.zones;
+  const react = `DRS opens above ${t.speed_kmh.toFixed(0)} km/h, throttle ≥ ${t.throttle_pct}%, brake ≤ ${t.brake_pct}%, steering ≤ ${t.steer_deg}°`;
+  if (!z) return `reactive only: ${react}`;
+  return `${zones ? zones.length + " " : ""}DRS zones (straights < ${z.map_max_lat_g} g, ≥ ${z.min_len_s} s; open above ${z.speed_kmh} km/h, throttle ≥ ${z.throttle_pct}%, < ${z.ay_g} g)`;
+}
+
 function chart(res) {
   const [g, w, h] = canvasCtx($("lsChart"));
-  const tr = res.trace, left = 34, right = 8, band = 9, top = band + 8, bottom = 16;
+  const tr = res.trace, left = 34, right = 8, zb = res.zones ? 6 : 0, band = 9 + zb, top = band + 8, bottom = 16;
   const mat = matMatches(res) ? L.mat.result.trace : null;
   const series = [tr.v_kmh, tr.v_hd_kmh, res.prev_trace?.v_kmh, mat?.v_kmh].filter(Boolean);
   const vmax = Math.max(40, Math.ceil(Math.max(...series.flat()) / 20) * 20), s0 = tr.s[0], s1 = tr.s[tr.s.length - 1];
@@ -153,7 +193,12 @@ function chart(res) {
   for (let i = 0; i < tr.s.length - 1; i++) {
     const f = tr.ld[i];
     g.fillStyle = f > 0.02 ? `rgba(60,207,122,${0.25 + 0.75 * f})` : "rgba(61,139,253,.35)";
-    g.fillRect(x(tr.s[i]), 0, Math.max(1, x(tr.s[i + 1]) - x(tr.s[i])) + 0.5, band);
+    g.fillRect(x(tr.s[i]), zb, Math.max(1, x(tr.s[i + 1]) - x(tr.s[i])) + 0.5, band - zb);
+  }
+  if (res.zones) {  // zone map along the lap, above the flap band
+    g.fillStyle = "rgba(47,191,113,.9)";
+    for (const [a, b] of res.zones) g.fillRect(x(a), 0, Math.max(2, x(b) - x(a)), zb - 2);
+    g.fillStyle = "#5f6d7f"; g.fillText("zones", 2, zb + 1);
   }
   const line = (s, v, color, dash = [], width = 1.6) => {
     g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.beginPath();
@@ -175,16 +220,17 @@ function history() {
   $("lsHist").hidden = L.runs.length < 1;
   const a = m => `${m.cl}/${m.cd}/${m.front_pct}`;
   tb.innerHTML = L.runs.map((r, i) => {
-    const t = r.inputs.triggers, dv = r.prev_lap_s == null ? "" : signed(r.lap_time_s - r.prev_lap_s);
+    const t = r.inputs.triggers, z = r.inputs.zones, dv = r.prev_lap_s == null ? "" : signed(r.lap_time_s - r.prev_lap_s);
     return `<tr data-i="${i}" class="${r === L.cur ? "cur" : ""}" title="Click to load these values">
       <td>${r.n}</td><td>${r.track.id}</td><td>${a(r.inputs.hd)}</td><td>${a(r.inputs.ld)}</td>
-      <td>≥${t.speed_kmh.toFixed(0)} km/h · ${t.throttle_pct}% · ${t.brake_pct}% · ${t.steer_deg}°</td>
+      <td class="strat">${z ? `zones ${r.zones ? r.zones.length : ""} · &lt;${z.map_max_lat_g} g · ≥${z.min_len_s} s · ≥${z.speed_kmh} km/h` : `reactive ≥${t.speed_kmh.toFixed(0)} km/h · ${t.throttle_pct}% · ${t.brake_pct}% · ${t.steer_deg}°`}</td>
       <td class="num">${r.lap_time_s.toFixed(3)}${r.converged ? "" : "*"}</td><td class="num">${dv}</td></tr>`;
   }).join("");
 }
 
 /* ---------- MATLAB check ---------- */
-const sameInputs = (a, b) => !!a && !!b && ["hd", "ld", "triggers"].every(k => Object.keys(a[k]).every(f => Math.abs(a[k][f] - b[k][f]) < 1e-9));
+const sameInputs = (a, b) => !!a && !!b && ["hd", "ld", "triggers", "zones"].every(k =>
+  !a[k] || !b[k] ? !a[k] === !b[k] : Object.keys(a[k]).every(f => Math.abs(a[k][f] - b[k][f]) < 1e-9));
 const matMatches = res => !!(L.mat && L.mat.status === "done" && res && L.mat.result.track === res.track.id && sameInputs(L.mat.inputs, res.inputs));
 
 async function startMatlab() {
@@ -220,14 +266,14 @@ function renderMatlab() {
   btn.title = !st.available ? st.reason : !trackOk ? "The MATLAB workbench only has the autocross and endurance tracks" : "Run the same inputs on the MATLAB DRS workbench (slow, this computer only)";
   if (st.status === "idle") { box.hidden = true; return; }
   box.hidden = false;
-  if (st.status === "running") { box.innerHTML = `MATLAB workbench running on <b>${st.track}</b>… <b>${Math.round(st.elapsed_s || 0)} s</b> (start-up plus an active and a locked-HDF lap; usually a minute or more)`; return; }
+  if (st.status === "running") { box.innerHTML = `MATLAB workbench running on <b>${st.track}</b>${st.inputs && st.inputs.zones ? " (DRS zones: reference lap, zone map, then the active lap)" : ""}… <b>${Math.round(st.elapsed_s || 0)} s</b> (usually a minute or more)`; return; }
   if (st.status === "error") { box.innerHTML = `<span class="err">MATLAB check failed:</span> ${st.error}`; return; }
   const r = st.result, py = L.runs.find(p => p.track.id === r.track && sameInputs(st.inputs, p.inputs));
   const t = st.inputs && st.inputs.triggers, same = matMatches(L.cur);
   box.innerHTML = `MATLAB workbench, <b>${r.track}</b>: lap <b>${r.lap_time_s.toFixed(3)} s</b> · locked HDF <b>${r.locked_hd_lap_time_s.toFixed(3)} s</b> · ` +
-    `DRS gain <b>${signed(-r.drs_gain_s)} s</b>${r.converged ? "" : " (controller coupling not converged)"}` +
+    `${r.drs_mode === "zones" ? `zones gain (${r.zones ? r.zones.length : "?"} zones)` : "reactive gain"} <b>${signed(-r.drs_gain_s)} s</b>${r.converged ? "" : " (controller coupling not converged)"}` +
     (py ? ` · Python said <b>${py.lap_time_s.toFixed(3)} s</b> (gain ${signed(-py.drs_gain_s)} s)` : "") +
-    (same ? "" : ` · <span class="warn">for different inputs than the run shown${t ? ` (DRS ≥ ${t.speed_kmh} km/h, throttle ≥ ${t.throttle_pct}%, brake ≤ ${t.brake_pct}%, steering ≤ ${t.steer_deg}°)` : ""}, so it isn't on the chart</span>`) +
+    (same ? "" : ` · <span class="warn">for different inputs than the run shown${st.inputs ? ` (${strategy(st.inputs, r.zones)})` : ""}, so it isn't on the chart</span>`) +
     ` · took ${Math.round(r.run_s)} s · files in <code>${st.out_dir}</code>` +
     (r.replay_run ? `<br>Watch it: <b>Connection → MATLAB sim →</b> <code>${r.replay_run}</code>, then ▶ Start.` : "") +
     (r.replay_error ? `<br><span class="err">Not added to the replay list: ${r.replay_error}</span>` : "");
@@ -240,13 +286,14 @@ async function init() {
   build();
   $("lsTrack").innerHTML = L.info.tracks.map(t => `<option value="${t.id}">${t.name} · ${t.length_m} m</option>`).join("");
   const last = L.runs[0];
-  fill(last ? last.inputs : L.info.defaults);
+  // zones are the primary strategy: start from the last run only if it already used zones
+  fill(last && last.inputs.zones ? last.inputs : L.info.defaults);
   if (last && L.info.tracks.some(t => t.id === last.track.id)) $("lsTrack").value = last.track.id;
   derived();
   L.mat = L.info.matlab;
   renderMatlab();
   if (L.mat.status === "running") pollMatlab();
-  if (last) { show(last); return; }
+  if (last && last.inputs.zones) { show(last); return; }
   // First run: wait (up to ~5 s) for the pit wall to load the slider's DRS-open speed.
   for (let i = 0; i < 50 && $("ldSpeed").min === "" && !(P.cat && P.cat.ld_entry_kmh_default); i++) await new Promise(r => setTimeout(r, 100));
   run();

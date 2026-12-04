@@ -47,3 +47,12 @@
 .lshist tbody tr.cur td { color: var(--ink); font-weight: 700; }
 .lsfoot { font-size: 10.5px; color: #5f6d7f; margin-top: 8px; }
 .lsmat .warn { color: var(--warn); }
+
+/* DRS strategy: zones (primary) or reactive only */
+.lsmode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.lszone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--ink-3); }
+.lszone label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.lszone input { width: 56px; padding: 3px 6px; }
+.lszone i { font-style: normal; color: var(--ink-4); }
+.lszone.off { opacity: .4; pointer-events: none; }
+.lshist td.strat { white-space: normal; font-size: 11px; color: var(--ink-3); }

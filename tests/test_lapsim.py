@@ -171,3 +171,33 @@ def test_exported_workbench_run_replays_with_its_triggers(tmp_path):
     mock.set_ld_entry_speed(80)
     mock.reboot()
     assert mock.describe()["ld_entry_kmh"] == pytest.approx(80)  # a reboot keeps the slider change
+
+
+# ------------------------------------------------------------------ DRS zones (kr27-01ZONE-dec)
+def test_zone_mode_opens_only_inside_zones_and_reports_reactive_alongside():
+    t = L.available_tracks()["synthetic"]
+    r = L.simulate(t, zones=L.ZoneSettings())
+    assert r["drs_mode"] == "zones" and r["zones"] and r["reactive_gain_s"] is not None
+    s, ld = r["trace"]["s"], r["trace"]["ld"]
+    # the flaps only start opening inside a zone (they may still be closing just past one)
+    starts = [s[i] for i in range(1, len(ld)) if ld[i - 1] == 0 and ld[i] > 0]
+    assert starts and all(any(a - 5 <= x <= b for a, b in r["zones"]) for x in starts)
+
+
+def test_request_defaults_to_zones_and_reactive_is_still_available():
+    hd, ld, trig, zs = L.parse_request({})
+    assert zs == L.ZoneSettings()
+    assert L.parse_request({"drs_mode": "reactive"})[3] is None
+    with pytest.raises(ValueError):
+        L.parse_request({"drs_mode": "preclose"})
+
+
+def test_matlab_zone_config_matches_the_study_rules():
+    from active_aero_sim.lapsim_matlab import BASE_CONFIG, zone_config
+    base = build_config(json.loads(BASE_CONFIG.read_text()), L.DEFAULT_HD, L.DEFAULT_LD, L.Triggers(), "endurance")
+    cfg = zone_config(base, L.Triggers(), L.ZoneSettings(), [[10.0, 50.0]])
+    th, tm = cfg["thresholds"], cfg["timing"]
+    assert tm["zone_map_enabled"] and tm["zone_map_m"] == [[10.0, 50.0]]
+    assert th["zone_enter_speed_kmh"] == 45 and th["zone_enter_throttle_pct"] == 50
+    assert th["ld_exit_speed_kmh"] <= 40 and th["ld_exit_throttle_pct"] <= 40
+    assert zone_config(base, L.Triggers(), L.ZoneSettings(), [])["timing"]["zone_map_m"] == [[-1.0, -1.0]]
