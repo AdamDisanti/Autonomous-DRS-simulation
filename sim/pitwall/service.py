@@ -260,6 +260,16 @@ class PitWallService:
                               "rows": rec.rows if rec else 0, "seconds": round(time.time() - rec.started) if rec else 0},
             }
 
+    def aero(self) -> dict:
+        """Small snapshot for the Aero elements tab: is the pit wall source moving, and the DRS channels."""
+        with self.lock:
+            now = self._view_time()
+            link = self.live.link_status(now)["state"]
+            running = (self.started and not self.paused) if self.is_replay else link == "live"
+            return {"running": running, "kind": self.kind, "run": self.matlab_run if self.kind == "matlab" else None,
+                    "started": self.started, "paused": self.paused, "link": link, "drs": _clean(self.live.drs()),
+                    "aero": {k: (self.config.get("channels") or {}).get(k) for k in ("count", "hdf_position_deg", "ld_position_deg")}}
+
     @staticmethod
     def ports() -> list[dict]:
         return list_serial_ports()

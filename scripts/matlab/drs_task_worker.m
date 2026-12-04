@@ -88,7 +88,61 @@ if any(strcmp(task.kind, {'active', 'ideal'}))
         row.ld_windows = numel(starts);
         row.shortest_ld_window_s = min(lengths);
     end
+    if isfield(task, 'window_metrics') && task.window_metrics
+        row.openings = opening_metrics(sim, aa, task.config);
+    end
 end
+end
+
+function W = opening_metrics(sim, aa, w)
+% One entry per DRS opening (switching study): when it was commanded, reached LD, was told to close and was
+% back at HD; how long it held full LD; and the worst conditions while the flaps were not at HD.
+% Station resolution (the lap trace), so times are within one station (~50 ms) of the controller's.
+t = sim.time(:); n = numel(t);
+st = string(aa.state(:)); tgt = string(aa.transition_target(:)); bm = string(aa.base_mode(:));
+opening = st == "TRANSITION" & tgt == "AUTO_LD";
+closing = st == "TRANSITION" & tgt == "AUTO_HD";
+ay = abs(sim.ay(:)) / 9.81; ax = sim.ax(:) / 9.81; bps = sim.bps(:);
+brake = min(100 * abs(bps) / max(max(abs(bps)), eps), 100);  % same as the workbench controller
+th = w.thresholds;
+% Balance risk: rear-axle downforce relative to HD, from the profile's CL multiplier and balance shift.
+% "Rear-light" = more than 25 % of the HD rear downforce gone; "cornering" = above 0.8 g lateral.
+f_hd = w.aero.modes.HD.front_fraction;
+rear = aa.cl_multiplier(:) .* (1 - (f_hd + aa.front_balance_shift(:))) / (1 - f_hd);
+light = rear < 0.75;
+W = struct('open_cmd_s', {}, 'ld_reached_s', {}, 'close_cmd_s', {}, 'hd_reached_s', {}, 'hold_s', {}, ...
+    'aborted', {}, 'max_ay_g', {}, 'max_brake_pct', {}, 'min_ax_g', {}, 'outside_hold_s', {}, 'speed_kmh', {}, ...
+    'open_cmd_m', {}, 'min_rear_df_ratio', {}, 'max_ay_rear_light_g', {}, 'rear_light_cornering_s', {});
+i = 1;
+while i <= n
+    if ~(opening(i) && (i == 1 || ~opening(i - 1)))
+        i = i + 1; continue
+    end
+    o = i; j = i;
+    while j <= n && opening(j), j = j + 1; end           % end of the opening travel
+    reached = j <= n && bm(j) == "LD";
+    k = j;
+    while k <= n && bm(k) == "LD" && ~closing(k), k = k + 1; end  % held at LD until the close command
+    c = min(k, n);
+    m = c;
+    while m <= n && bm(m) ~= "HD", m = m + 1; end         % back at HD
+    m = min(m, n);
+    span = o:m;
+    dt = diff([t(span); t(min(m + 1, n))]);
+    outside = ay(span) > th.ld_exit_abs_ay_g | brake(span) > th.ld_enter_max_brake_pct;
+    W(end + 1) = struct('open_cmd_s', t(o), 'ld_reached_s', ifelse(reached, t(min(j, n)), NaN), ...
+        'close_cmd_s', t(c), 'hd_reached_s', t(m), 'hold_s', ifelse(reached, t(c) - t(min(j, n)), 0), ...
+        'aborted', ~reached, 'max_ay_g', max(ay(span)), 'max_brake_pct', max(brake(span)), ...
+        'min_ax_g', min(ax(span)), 'outside_hold_s', sum(dt(outside)), 'speed_kmh', 3.6 * max(sim.v(span)), ...
+        'open_cmd_m', sim.distance(o), 'min_rear_df_ratio', min(rear(span)), ...
+        'max_ay_rear_light_g', max([0; ay(span(light(span)))]), ...
+        'rear_light_cornering_s', sum(dt(light(span) & ay(span) > 0.8))); %#ok<AGROW>
+    i = m + 1;
+end
+end
+
+function v = ifelse(c, a, b)
+if c, v = a; else, v = b; end
 end
 
 function a = merge(a, b)

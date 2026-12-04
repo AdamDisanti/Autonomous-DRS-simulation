@@ -7,8 +7,9 @@ Two tabs:
       manual  - you drive the inputs with sliders / presets
       lap     - a synthetic ~50 s autocross lap (track.py) drives the inputs; you can
                 still inject faults mid-lap
-  Aero elements - side view of each aero element, its motor and linkage, driven by the
-                  same simulation as the DRS tab (placeholder geometry, see linkage.py)
+  Aero elements - side views of the front-left, front-right and rear wing linkages (FW3 / RW2,
+                  traced from concept sketches, see linkage.py), live from the pit wall replay or
+                  the DRS simulator, or dragged by hand when neither is running
   Actuator testing - servo move feasibility (torque, RPM, inertia, accel/decel profile);
                   stateless, POST /api/motion -> motion_profile.solve
   Pit wall      - live telemetry (MoTeC -> ESP32 -> laptop) from a mock ESP32 replaying
@@ -16,7 +17,9 @@ Two tabs:
 
 A background thread runs the Sim (C core + synthetic plant) at 1x-8x real time.
 The browser polls /api/state and posts to /api/control, /api/mode, /api/playback.
-The aero elements tab polls /api/actuators (sim/dashboard/actuators.js); the actuator testing
+The aero elements tab polls /api/actuators and /api/pitwall/aero and draws from /api/aero/geometry
+(sim/dashboard/aeroviz.js + actuators.js; the pit wall's Aero elements card reuses aeroviz.js);
+the pit wall's card layout lives in pitlayout.js. The actuator testing
 tab posts to /api/motion (sim/dashboard/motor.js). Both scripts are served from /static/.
 The pit wall uses /api/pitwall/{state,catalog,ports} and posts to /api/pitwall/control.
 Its lap-time sim (sim/dashboard/lapsim.js) uses GET /api/lapsim/info, POST /api/lapsim (stateless,
@@ -42,12 +45,13 @@ sys.path.insert(0, str(HERE.parent))
 from active_aero_sim import lapsim  # noqa: E402
 from active_aero_sim.core import CHANNELS, SIGNALS  # noqa: E402
 from active_aero_sim.lapsim_matlab import MatlabJob  # noqa: E402
-from active_aero_sim.linkage import LinkageError, channel_view, load_geometry, pose  # noqa: E402
+from active_aero_sim.linkage import geometry_payload  # noqa: E402
 from active_aero_sim.motion_profile import solve as solve_motion  # noqa: E402
 from active_aero_sim.plant import FAULTS as PLANT_FAULTS  # noqa: E402
 from active_aero_sim.scenario import load_config  # noqa: E402
 from active_aero_sim.sim import Sim  # noqa: E402
 from active_aero_sim.track import build_lap  # noqa: E402
+from active_aero_sim.zones import zones_from_synthetic_lap  # noqa: E402
 from pitwall.map_tiles import TileCache  # noqa: E402
 from pitwall.service import PitWallService  # noqa: E402
 
@@ -76,10 +80,15 @@ class LiveSim:
         self.config_name = config_name
         self.lock = threading.Lock()
         self.lap = build_lap()
+        self.zone_map = zones_from_synthetic_lap(self.lap)  # kr27-01ZONE-dec: DRS zones on the synthetic lap (lap mode only)
         pts = range(0, len(self.lap.x), TRACK_STRIDE)
         self.track = {
             "points": [[round(self.lap.x[i], 2), round(self.lap.y[i], 2)] for i in pts],
             "labels": [self.lap.label[i] for i in pts],
+            # DRS zones as index ranges into "points" (for drawing on the lap map)
+            "zones": [[min(range(len(pts)), key=lambda k: abs(self.lap.s[pts[k]] - z0)),
+                       min(range(len(pts)), key=lambda k: abs(self.lap.s[pts[k]] - z1))]
+                      for z0, z1 in zones_from_synthetic_lap(self.lap).zones],
             "duration_s": round(self.lap.duration_s, 2),
             "length_m": round(self.lap.length_m, 1),
         }
@@ -92,9 +101,10 @@ class LiveSim:
         with self.lock:
             self.mode = mode if mode in ("manual", "lap") else "manual"
             self.config = load_config(self.config_name)
-            self.linkages = load_geometry()  # re-read on Restart so geometry edits show up
             self.sim = Sim(self.config, tick_ms=5, service_mode=service_mode)
             self.sim.set_vehicle(**STOPPED)
+            # Lap mode knows where the car is, so DRS runs on zones; manual drive has no position (reactive fallback).
+            self.sim.zone_map = self.zone_map if self.mode == "lap" else None
             self.history: deque[dict] = deque(maxlen=HISTORY_MS // HISTORY_EVERY_MS)
             self.transitions: deque[dict] = deque(maxlen=60)
             self._last_state = None
@@ -112,10 +122,12 @@ class LiveSim:
         if lap_t < 0:
             self.lap_phase = "grid"
             self.sim.set_vehicle(**STOPPED)
+            self.sim.position_m = 0.0  # on the start line: position known
         elif lap_t <= self.lap.duration_s:
             self.lap_phase = "running"
             self.sim.vehicle.update(self.lap.signals_at(lap_t))
             self.lap_idx = self.lap.index_at(lap_t)
+            self.sim.position_m = self.lap.s[self.lap_idx]
         else:
             self.lap_phase = "finished"
             self.sim.set_vehicle(**STOPPED)
@@ -237,26 +249,19 @@ class LiveSim:
             })
 
     def actuators(self) -> dict:
-        """Per-channel linkage poses for the actuator tab: true element position, command ghost, travel ends."""
+        """Per-channel actuator state for the Aero elements tab. The page maps each position onto the
+        channel's linkage (GET /api/aero/geometry): 0 = HDF end, 1 = LD end of the plant's travel."""
         with self.lock:
             s = self.sim
             row = s.row() if s.out else {}
             ch_cfg = self.config.get("channels", {})
             channels = []
             for i, c in enumerate(CHANNELS[: s.n_ch]):
-                g = self.linkages[c]
-                hdf, ld = ch_cfg["hdf_position_deg"][i], ch_cfg["ld_position_deg"][i]
                 plant = s.plant(c)
-                ch = {"channel": c, "hdf_position_deg": hdf, "ld_position_deg": ld,
+                ch = {"channel": c, "hdf_position_deg": ch_cfg["hdf_position_deg"][i], "ld_position_deg": ch_cfg["ld_position_deg"][i],
                       "true_deg": plant.position_deg, "faults": {f: getattr(plant, f) for f in PLANT_FAULTS}}
                 for k in ("cmd", "sensor", "status", "ls_hdf", "ls_ld", "ls_fault"):
                     ch[k] = row.get(f"{c}_{k}")
-                try:
-                    ch.update(channel_view(g, plant.position_deg, hdf, ld))
-                    cmd = ch["cmd"]
-                    ch["command_pose"] = pose(g, g.element_angle_deg(cmd, hdf)) if cmd is not None and math.isfinite(cmd) else None
-                except LinkageError as e:
-                    ch["error"] = str(e)
                 channels.append(ch)
             return _clean({
                 "t_ms": row.get("t_ms", 0), "state": row.get("state"), "reason": row.get("reason"),
@@ -333,6 +338,10 @@ def make_handler(live: LiveSim, pit: PitWallService, tiles: TileCache, laps: Lap
                 self._json(live.track)
             elif self.path == "/api/actuators":
                 self._json(live.actuators())
+            elif self.path == "/api/aero/geometry":  # re-read each time, like the page, so config edits show on refresh
+                self._json(geometry_payload())
+            elif self.path == "/api/pitwall/aero":
+                self._json(pit.aero())
             elif m := STATIC_PATH.match(self.path):  # re-read each time, like the page
                 f = HERE / m.group(1)
                 if f.is_file():

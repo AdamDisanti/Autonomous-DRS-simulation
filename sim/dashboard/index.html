@@ -172,15 +172,7 @@ canvas { width: 100%; height: 260px; display: block; }
 .tabs button { font-weight: 700; }
 
 /* ---------- pit wall ---------- */
-.p-link { grid-column: span 12; } .p-drive { grid-column: span 8; } .p-alerts { grid-column: span 4; }
-.p-engine { grid-column: span 7; } .p-tires { grid-column: span 5; }
-.p-drs { grid-column: span 5; } .p-map { grid-column: span 4; } .p-gg { grid-column: span 3; }
-.p-chart { grid-column: span 8; } .p-inject { grid-column: span 4; } .p-chan { grid-column: span 12; }
-@media (max-width: 1200px) {
-  .p-drive, .p-alerts, .p-engine, .p-tires, .p-drs, .p-chart, .p-inject { grid-column: span 12; }
-  .p-map, .p-gg { grid-column: span 6; }
-}
-@media (max-width: 700px) { .p-map, .p-gg { grid-column: span 12; } }
+/* card widths, order, collapse and visibility: pitlayout.js / pitlayout.css */
 .linkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .linkbar .grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .linkbar input[type=number] { width: 84px; }
@@ -269,9 +261,11 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
 .chtable td.cnote { white-space: normal; color: var(--muted); font-size: 11.5px; min-width: 260px; }
 .chtable code { font-size: 11.5px; color: #b8c4d2; }
 </style>
+<link rel="stylesheet" href="/static/aeroviz.css">
 <link rel="stylesheet" href="/static/actuators.css">
 <link rel="stylesheet" href="/static/motor.css">
 <link rel="stylesheet" href="/static/lapsim.css">
+<link rel="stylesheet" href="/static/pitlayout.css">
 </head>
 <body>
 <header>
@@ -543,6 +537,15 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
     <div class="chips" id="pChips"></div>
   </section>
 
+  <!-- AERO ELEMENTS (drawings: aeroviz.js) -->
+  <section class="card p-aero">
+    <h2>Aero elements <span>linkages · traced from concept sketches, not CAD</span></h2>
+    <div class="pav-top"><span class="lamp" id="pavLamp"><i></i><span id="pavSrc">—</span></span>
+      <span id="pavBtns" hidden><button class="mini" id="pavHdf">All → HDF</button> <button class="mini" id="pavLd">All → LD</button></span>
+      <span id="pavNote"></span></div>
+    <div class="pav" id="pAero"></div>
+  </section>
+
   <!-- MAP -->
   <section class="card p-map">
     <h2>Track map <span>GPS · north up<button id="satBtn" class="mini" title="Satellite imagery under the GPS trace (Esri World Imagery, cached for offline use)">Satellite</button></span></h2>
@@ -623,6 +626,9 @@ const WHY = {
   STABILITY_LAT_ACCEL: "Lateral g high: cornering", LD_DEBOUNCING: "Straight detected; confirming before opening DRS",
   LD_ELIGIBLE: "Full-throttle straight: DRS open", LD_CONDITIONS_LOST: "Lifted / slowing: DRS closed",
   HDF_DEFAULT: "Not a straight: holding high downforce",
+  ZONE_DEBOUNCING: "In a DRS zone, corner exit detected: confirming before opening",
+  ZONE_ELIGIBLE: "DRS zone: open (closes on braking or cornering limits)",
+  HDF_OUTSIDE_ZONE: "Outside the DRS zones: holding high downforce",
 };
 const SIGNALS = [
   { key: "speed",     label: "Vehicle speed",  unit: "m/s",   min: 0,    max: 35,  step: 0.5 },
@@ -956,6 +962,13 @@ function buildTrack(t) {
   el("rect", { x: minX, y: minY, width: w, height: h, fill: "#0e141b" }, svg);
   el("polyline", { points: pts, fill: "none", stroke: "#1f2833", "stroke-width": 11, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
   el("polyline", { points: pts, fill: "none", stroke: "#2c3746", "stroke-width": 8, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  // DRS zones (kr27-01ZONE-dec): a dashed green edge along each zone; DRS may open only here in lap mode
+  for (const [i0, i1] of t.zones || []) {
+    const zp = t.points.slice(i0, i1 + 1).map(p => `${p[0]},${-p[1]}`).join(" ");
+    el("polyline", { points: zp, fill: "none", stroke: "#3ccf7a", "stroke-width": 13, "stroke-opacity": .18, "stroke-linecap": "round" }, svg);
+    const [a] = t.points.slice(i0, i0 + 1);
+    el("text", { x: a[0] + 6, y: -a[1] + 14, fill: "#3ccf7a", "font-size": 7, "font-weight": 700 }, svg).textContent = "DRS ZONE";
+  }
   const g = el("g", {}, svg);
   for (let i = 0; i < t.points.length - 1; i++) {
     const [a, b] = [t.points[i], t.points[i + 1]];
@@ -1825,7 +1838,7 @@ function renderChanTable(s) {
 function renderPit(s) {
   $("staleServer").hidden = (P.cat.api_version || 1) >= PIT_API;
   // Each panel renders on its own: one failing panel must not blank the rest of the pit wall.
-  for (const f of [renderLink, renderDriver, renderAlerts, renderTiles, renderTires, renderPitDrs, drawMap, drawGG, drawPitChart, renderChanTable]) {
+  for (const f of [renderLink, renderDriver, renderAlerts, renderTiles, renderTires, renderPitDrs, renderPitAero, drawMap, drawGG, drawPitChart, renderChanTable]) {
     try { f(s); } catch (e) { console.error(`pit wall: ${f.name} failed`, e); }
   }
 }
@@ -1878,8 +1891,11 @@ window.addEventListener("DOMContentLoaded", () => {
   requestAnimationFrame(animate);
 });
 </script>
+<script src="/static/aeroviz.js"></script>
 <script src="/static/actuators.js"></script>
 <script src="/static/motor.js"></script>
 <script src="/static/lapsim.js"></script>
+<script src="/static/pitlayout.js"></script>
+<script>plInit();</script>
 </body>
 </html>

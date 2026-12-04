@@ -61,49 +61,61 @@ advantage, the aero hinge moment and the rotor inertia, so the same check works 
 ## Aero elements tab: what's there now
 
 ```
-config/linkage_geometry_example_only.json   placeholder geometry per channel (edit this freely)
-sim/active_aero_sim/linkage.py              four-bar solver: element angle -> joint positions
-sim/dashboard/server.py                     LiveSim.actuators() and GET /api/actuators
-sim/dashboard/actuators.js                  the tab: SVG side views, readouts, fault buttons
-sim/dashboard/actuators.css                 its styles (uses the colour tokens from index.html)
-tests/test_linkage.py                       solver and endpoint tests
+config/aero_linkages_example_only.json   FW3 / RW2 geometry traced from the concept sketches (edit freely)
+sim/active_aero_sim/linkage.py           solves each linkage and tabulates every body's rotation over the travel
+sim/dashboard/server.py                  GET /api/aero/geometry, /api/actuators; pit wall: /api/pitwall/aero
+sim/dashboard/aeroviz.js, aeroviz.css    the drawing (one panel per channel), live or dragged by hand
+sim/dashboard/actuators.js, .css         the tab: source selection, readouts, fault buttons
+tests/test_linkage.py                    rigid couplers, exact HDF/LD angles, no reversal, endpoints
 ```
 
-Each channel is drawn as a planar four-bar in the element's side view:
+The pit wall's **Aero elements** card uses the same `aeroviz.js` panels (`renderPitAero`).
 
-```
-motor shaft O2 ──crank──▶ A ──coupler (pushrod)──▶ B ◀──horn── element pivot O4
-```
+### Mechanisms
 
-Frame: x rearward, z up, millimetres, origin at the element pivot. The horn is rigid with the element,
-so the plant's element position fixes B, and `linkage.py` solves the crank angle that closes the loop.
-The readouts show command, output sensor, sim ground truth, motor crank angle relative to HDF, and the
-transmission angle (coupler to horn). A transmission angle near 0° or 180° means the motor has
-almost no leverage on the element.
+| Channel | Mechanism | Driver | Chain |
+|---|---|---|---|
+| FRONT_LEFT, FRONT_RIGHT | **FW3** direct middle-element drive | servo on FA3's pivot | FA3 → FA2, FA3 → FA4 |
+| REAR_MAIN (and REAR_AUX if configured) | **RW2** (B3-26) | motor inside the main element | crank → bellcrank → RB2; bellcrank → RA2 → RA3 → RA4 |
 
-**Important:** the linkage is solved backwards for display (element drives crank). The plant in
-`sim/active_aero_sim/plant.py` still moves the element angle directly. There is no motor model yet.
+Frame: side view, nose left, x rearward, y up, sketch units (roughly mm, scale unknown). One travel
+parameter `u` runs each mechanism: the driver turns linearly from the HDF end (`u = 0`) to the LD end
+(`u = 1`) and every other body follows through the couplers, so flap angles are not linear in `u`.
 
-### The `/api/actuators` contract
+The sketches give pivots and element angles but not coupler lengths or every horn direction. In the config,
+each pin's `offset_deg` is either set or `null`; `linkage.py` solves the `null` ones so each coupler has the same
+length at HDF and at LD (two-position synthesis). Both ends then land exactly on the configured `hdf_deg` /
+`ld_deg`. Where both pins of a coupler are free, it tries the driving pin every 5° and keeps the layout with the
+best transmission angle. A layout is rejected (`LinkageError`, shown on the page) if a coupler can't close
+somewhere in the travel, a body reverses direction on the way (the element would overshoot), or the
+transmission angle drops below 15° (no leverage).
 
-Polled every 100 ms while the tab is open. Fields per channel:
+### Where the motion comes from
 
-| Field | Meaning |
-|---|---|
-| `channel` | `FRONT_LEFT`, `FRONT_RIGHT`, `REAR_MAIN` (`REAR_AUX` if the config has 4 channels) |
-| `cmd` | commanded element position (deg, 0 = HDF end), `null` when nothing is commanded |
-| `sensor` | output position sensor as the controller sees it, `null` if the sensor has failed |
-| `true_deg` | sim-only ground truth. The real car has no such thing. |
-| `status` | `NOT_COMMANDED / REQUESTED / IN_MOTION / CONFIRMED / UNCONFIRMED / UNKNOWN` from the C core |
-| `ls_hdf`, `ls_ld`, `ls_fault` | limit switch states and the core's cross-check result |
-| `faults` | injected plant faults (`jammed`, `sensor_failed`, ...) |
-| `pose` | solved joints at the true position: `pivot, le, te, horn, crank_pin, motor` (mm), plus `element_deg`, `crank_deg`, `motor_rel_deg`, `transmission_deg` |
-| `command_pose` | the same at the commanded position (the dashed ghost), or `null` |
-| `hdf`, `ld` | poses at the two ends of travel (for the travel arc and limit switch markers) |
-| `error` | present instead of the poses if the linkage can't close (bad geometry) |
+| Condition | Solid elements | Dashed outline |
+|---|---|---|
+| Pit wall replay playing, or a live ESP32 link | ESP32 output sensor (hidden when there is no reading) | command |
+| Otherwise the DRS simulator running (not paused) | plant position (sim ground truth) | command |
+| Neither running | wherever you drag them | — |
 
-The top level also has `t_ms`, `state`, `reason`, `mode`, `paused`, `speed` and `actuator_power`.
-Faults are injected by posting to `/api/control` (see `LiveSim.control` in `server.py`).
+The plant's position in degrees (`hdf_position_deg` → `ld_position_deg` in the sim config) is mapped linearly
+onto `u`. Dragging by hand finds the `u` whose position of the grabbed point is closest to the mouse. It only
+changes the drawing and never sends anything to a simulator.
+
+### Endpoints
+
+- `GET /api/aero/geometry`: re-read on every request, so config edits show on a page refresh. It returns
+  `channels` (channel → mechanism) and, per mechanism, `outline`, `bodies` (fixed: `shape`; moving: `pivot`,
+  `pins`, `shape` at the HDF pose, and `rot`, the rotation from HDF in degrees at 101 values of `u`),
+  `couplers` (`length`, `min_transmission_deg`) and `driver`. If the geometry can't be solved it returns
+  `error` instead.
+- `GET /api/actuators`, per channel: `cmd`, `sensor`, `true_deg`, `status`, `ls_hdf`, `ls_ld`, `ls_fault`,
+  `faults`, `hdf_position_deg`, `ld_position_deg`. Top level: `t_ms`, `state`, `reason`, `mode`, `paused`,
+  `speed`, `actuator_power`.
+- `GET /api/pitwall/aero`: `running`, `kind`, `started`, `paused`, `link`, `drs` (the decoded DRS block with per-channel
+  `cmd`, `sensor`, `status`, limit switches), and `aero` (`hdf_position_deg`, `ld_position_deg`).
+
+There is still no motor model: the plant moves the output directly, and the linkage only shows how it would look.
 
 ## Ideas for where to take it
 

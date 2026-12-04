@@ -91,11 +91,15 @@ Terminal / VS Code control Safari. If you decline, it falls back to the default 
 
 ### Dashboard
 
-The dashboard has four tabs: **DRS simulator** (the supervisor sandbox), **Aero elements** (wing, motor and
-linkage side views of the same simulation), **Actuator testing** (can a motor make a given move?) and
-**Pit wall** (live telemetry).
+The dashboard has four tabs: **DRS simulator** (the supervisor sandbox), **Aero elements** (front and rear wing
+linkage side views), **Actuator testing** (can a motor make a given move?) and **Pit wall** (live telemetry).
 
 #### Pit wall tab
+
+Every pit wall section is a card. Drag a card's title bar to move it (the others make room on a 12-column grid),
+drag its bottom-right corner to resize it (double-click the corner for automatic height), ▾ collapses it and ✕
+hides it. The **View** panel on the left lists every card with a show/hide tick box, plus collapse/expand all
+and reset; « folds the panel into a thin rail. The layout is saved in the browser (per computer).
 
 Live data path: MoTeC M150/C125 → CAN → ESP32 → laptop. Until the firmware exists, the **Mock ESP32** source replays
 the real 2026-07-13 Lot D MoTeC log (from `car_data/`, or a synthetic lap if you don't have that folder) through the
@@ -116,7 +120,7 @@ and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS p
   area**, plus the DRS-open **throttle ≥, brake ≤ and steering ≤** limits next to the *DRS opens above* slider
   (which sets the lap sim's speed trigger too), pick a track and press **▶ Rerun lap sim** (or Enter). You get the
   lap time, the change from the previous run, the gain over the same car locked in HDF, how often the DRS opened,
-  and a speed-vs-distance chart. Defaults are the team aero map (D20, from angle-of-attack sweeps; LD is an estimate) and the workbench's triggers. The model
+  and a speed-vs-distance chart. Defaults are the team aero map (kr27-02AERO-dec, from angle-of-attack sweeps; LD is an estimate) and the workbench's triggers. The model
   ([sim/active_aero_sim/lapsim.py](sim/active_aero_sim/lapsim.py)) is a quick point-mass sim tuned to the MATLAB
   workbench's locked-HDF laps, so trust the differences between runs more than absolute times. **Check in MATLAB**
   runs the same inputs on the friend's workbench in the background (about a minute; needs MATLAB and the local
@@ -146,12 +150,17 @@ parallel trigger and hardware studies. The workbench is not in git (licensed tir
 
 #### Aero elements tab
 
-A side view of each aero element with its motor, crank, pushrod and horn, moving with the same simulation as
-the DRS simulator tab. It shows the true element position, the commanded position as a dashed ghost, the limit
-switches, the motor crank angle and the linkage transmission angle, with per-channel fault buttons. The
-geometry is **invented** (`config/linkage_geometry_example_only.json`) until the mechanical team supplies
-pivots and lengths. This is the starting point for the actuator/linkage visualizer; see
-[docs/actuator_sim.md](docs/actuator_sim.md).
+Side views of the front-left, front-right and rear wings with their actuators and linkages: **FW3** on the
+front (the servo turns FA3, couplers drive FA2 and FA4) and **RW2** on the rear (motor crank, bellcrank, RB2 and
+ganged RA2-RA4). The geometry is **traced from the concept sketches, not CAD**
+(`config/aero_linkages_example_only.json`).
+- **Pit wall replay playing (or a live ESP32):** the elements follow the ESP32's output sensor; the dashed
+  outline is the command.
+- **Otherwise, DRS simulator running:** they follow the simulator's plant, with per-channel fault buttons.
+- **Neither running:** grab any element, coupler or the bellcrank and drag it along its path of motion. This
+  only moves the drawing.
+
+The same drawings are on the pit wall as the **Aero elements** card. Details: [docs/actuator_sim.md](docs/actuator_sim.md).
 
 #### Actuator testing tab
 
@@ -202,7 +211,7 @@ own build system (Phase 6).
 | POWER_ON_INIT | nothing | config complete → WAIT (or SERVICE if selected at power-on). A TBD config never leaves. |
 | SERVICE_CALIBRATION | nothing (service moves TBD) | service exit → WAIT |
 | WAIT_FOR_VALID_INPUTS | nothing | all required signals fresh + valid for `inputs_stable_ms` → HDF |
-| HIGH_DOWNFORCE | HDF | LD conditions held for `ld_entry_debounce_ms` → LD |
+| HIGH_DOWNFORCE | HDF | inside a DRS zone, zone gates held for `zones.entry_debounce_ms` → LD; without a valid position, reactive LD conditions held for `ld_entry_debounce_ms` → LD |
 | REDUCED_DRAG | LD | conditions drop below exit thresholds, or brake/steer/yaw/lat demand → HDF **on the same tick** |
 | INTERMEDIATE_VARIABLE_AERO | — | unreachable (feature disabled; a config enabling it is rejected) |
 | INHIBITED | HDF, then reports confirmed/unconfirmed | switch released or inputs recovered → WAIT |
@@ -216,8 +225,24 @@ own build system (Phase 6).
 4. Whole CAN bus silent → FALLBACK
 5. Required signal stale/invalid → INHIBITED (WAIT just keeps waiting)
 6. Braking / steering / yaw / lateral demand → HDF
-7. LD eligible + debounced → LD
+7. LD eligible + debounced → LD: inside a DRS zone on the zone gates, or on the reactive gates when there is no
+   valid position (see below)
 8. Otherwise → HDF
+
+**DRS zones (decision kr27-01ZONE-dec).** DRS zones based on distance or GPS are the primary way of switching. The position
+estimate and zone map live outside the core. The core gets `aero_zone_input_t`: inside a zone or not, and whether
+the position can be trusted.
+- **Opening:** with a valid, fresh position, DRS opens only inside a zone. The zone gates
+  (`zones.entry_*`: speed, throttle, lateral g, steering, yaw) can open it on corner exit, earlier than the
+  reactive gates, but must sit inside the `hdf_*` stability limits.
+- **Closing:** a zone ending does **not** close DRS. Braking and the stability limits close it on the same tick,
+  and an LD period opened in a zone is held with `zones.exit_*`.
+- **Fallback:** with no position (never received, invalid, or older than `zones.input_timeout_ms`), the reactive
+  gates and the long `ld_entry_debounce_ms` delay apply.
+- **Reporting:** the output reports `zone_status` and `ld_via_zone`.
+
+Zone maps (`sim/active_aero_sim/zones.py`) are built from a reference lap: power-on stretches from corner exit to the next
+brake application. Evidence: `aero.py matlab study switching` and `study zones` ([docs/matlab_sims.md](docs/matlab_sims.md)).
 
 **Position status per channel** comes from the independent output sensor plus the end-of-travel limit
 switch for that end: `REQUESTED → IN_MOTION → CONFIRMED`, where `CONFIRMED` needs the sensor in tolerance
@@ -249,7 +274,7 @@ core/                             portable C99, intended for the ESP32
 config/
   controls_thresholds.json        REAL config: all TBD (core refuses to run)
   simulation_example_only.json    SYNTHETIC values for demos/tests only
-  linkage_geometry_example_only.json  INVENTED linkage geometry for the Aero elements tab
+  aero_linkages_example_only.json  FW3 / RW2 linkage geometry traced from concept sketches (not CAD)
 sim/active_aero_sim/              Python simulation (all decisions come from the C core)
   core.py                         ctypes binding (layout checked against C at load)
   sim.py                          Sim: vehicle signals + C core + plants, one tick at a time
@@ -259,9 +284,9 @@ sim/active_aero_sim/              Python simulation (all decisions come from the
   plot.py                         timeline PNGs
   track.py                        synthetic ~50 s autocross lap (arbitrary numbers)
 sim/scenarios/                    10 scripted scenarios (lap, inhibit, CAN, power cut, jam, dead switch, ...)
-sim/active_aero_sim/linkage.py    four-bar linkage kinematics for the Aero elements tab (placeholder geometry)
+sim/active_aero_sim/linkage.py    FW3 / RW2 linkage kinematics for the Aero elements views
 sim/active_aero_sim/motion_profile.py  servo move feasibility for the Actuator testing tab
-sim/dashboard/                    live web dashboard (stdlib server, index.html, actuators.js/.css, motor.js/.css)
+sim/dashboard/                    live web dashboard (stdlib server, index.html, aeroviz/actuators/pitlayout/motor/lapsim .js/.css)
 sim/pitwall/                      live telemetry: channel catalog, frame protocol, MoTeC reader,
                                   mock ESP32, receiver/alarms/recorder, dashboard service
 tests/                            pytest suite (drives the C core)
@@ -279,7 +304,9 @@ Copy a file in `sim/scenarios/`. Vehicle keyframes are linearly interpolated per
 keyframe wherever a signal should hold a value. Fault events: `manual_inhibit`, `power_cut`,
 `can_silence`, `controller_dead`, `signal_stale`, `signal_source_invalid`, `signal_override`, `noise`,
 `jam`, `sensor_fail`, `comms_loss`, `branch_power_loss`, `switch_stuck` (`end`: HDF/LD, `pressed`:
-true/false), `fault_reset`, `service_exit`. Expectations can check the state/reason/target/limit-switch
+true/false), `fault_reset`, `service_exit`, and for DRS zones `position_lost`, `position_stale`, `position_bias`
+(`value` m). `"zones": "synthetic"` (autocross profile) or `{"zones_m": [[start, end], ...]}` adds a zone map; the
+position comes from the lap profile or `position_m` keyframes. Expectations can check the state/reason/target/limit-switch
 fault at a time, or assert that a state never occurs inside a window.
 See the docstring in [scenario.py](sim/active_aero_sim/scenario.py).
 
@@ -288,7 +315,8 @@ See the docstring in [scenario.py](sim/active_aero_sim/scenario.py).
 `aero_core.c/.h` uses no OS calls, no allocation, no stdio and no wall clock. On the ESP32, a FreeRTOS task
 would, every tick:
 
-1. fill `aero_inputs_t` from TWAI CAN frames (MoTeC), the inhibit GPIO, supply sensing and actuator feedback
+1. fill `aero_inputs_t` from TWAI CAN frames (MoTeC), the inhibit GPIO, supply sensing and actuator feedback,
+   plus the DRS zone input from a position estimator (wheel-speed distance corrected by GPS, against the zone map)
 2. call `aero_tick(&sup, &in, esp_timer_get_time() / 1000)`
 3. send `channel_command_deg[]` to the actuator adapters only if `command_enabled`
 4. pack the state, reason, faults and positions into CAN frames for MoTeC logging

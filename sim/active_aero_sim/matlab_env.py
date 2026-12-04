@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKBENCH = ROOT / "Lap sim" / "drs_workbench"
 RUNNER = ROOT / "scripts" / "matlab"
 TEAM_CONFIGS = ROOT / "config" / "workbench"
-CURRENT_CONFIG = TEAM_CONFIGS / "team-aoa-2026-11-29.json"  # D20: the team's current aero map
+CURRENT_CONFIG = TEAM_CONFIGS / "team-aoa-2026-11-29.json"  # kr27-02AERO-dec: the team's current aero map
 REFERENCE_LAPS = TEAM_CONFIGS / "reference_laps.json"       # what a working install must reproduce
 GB_PER_WORKER = 2.0  # one headless MATLAB running a workbench lap peaks around 1.5-2 GB
 

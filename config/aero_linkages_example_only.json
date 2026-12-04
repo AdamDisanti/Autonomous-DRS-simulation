@@ -1,0 +1,67 @@
+{
+  "_WARNING": "TRACED FROM CONCEPT SKETCHES FOR THE AERO ELEMENTS VISUALIZATION ONLY. Not from CAD, not measured, not to scale. Replace with the mechanical team's pivots, lengths and angles when CAD is final. NEVER use for firmware, motion limits or calibration.",
+  "_source": "Front: FW3 'direct middle-element drive' sketch and Figure 5 (front wing HDF/LD). Rear: RW2 'B3-26' sketch and Figure 7 (rear wing HDF/LD). Final design review deck, received 2026-12-04.",
+  "_frame": "Side view, nose to the left: x rearward, y up, in sketch units (roughly mm, scale unknown). Angles in degrees, counter-clockwise from +x. Every pose given here is the HDF pose.",
+  "_fields": {
+    "bodies.kind": "fixed: never moves. driver: the motor/servo output, turned linearly from HDF (u = 0) to LD (u = 1). rocker: an intermediate link (bellcrank). flap: a moving aero element.",
+    "bodies.foil": "drawn section: le / chord / angle_deg at HDF, thickness and camber as fractions of chord (negative camber bulges toward the ground)",
+    "bodies.pivot_frac": "flap pivot position along the chord from the leading edge",
+    "bodies.hdf_deg, ld_deg": "flap chord angle at each end of travel (the linkage is solved to hit both exactly)",
+    "bodies.rotation_deg": "driver / rocker rotation from HDF to LD",
+    "bodies.points": "pins on the body: r from the pivot and offset_deg from the body's chord (flaps) or from +x (others). offset_deg null = solved so the coupler length is the same at HDF and LD",
+    "links": "couplers in solving order: [from body, pin] -> [to body, pin]. Each link fixes the 'to' body's rotation."
+  },
+  "channels": {
+    "FRONT_LEFT": "FW3",
+    "FRONT_RIGHT": "FW3",
+    "REAR_MAIN": "RW2",
+    "REAR_AUX": "RW2"
+  },
+  "mechanisms": {
+    "FW3": {
+      "label": "Front wing · FW3 direct middle-element drive",
+      "outline": {"start": [295, 130], "curve_ctrl": [312, 250], "curve_end": [445, 275], "then": [[530, 275], [530, 32], [295, 32]]},
+      "bodies": {
+        "MAIN": {"kind": "fixed", "label": "Main", "foil": {"le": [55, 50], "chord": 282, "angle_deg": 4.8, "thickness": 0.09, "camber": -0.05}},
+        "FA2": {"kind": "flap", "label": "FA2", "pivot": [346, 96], "chord": 55, "pivot_frac": 0.3, "hdf_deg": 40, "ld_deg": 0,
+                "thickness": 0.14, "camber": -0.06, "points": {"drive": {"r": 15, "offset_deg": null}}},
+        "FA3": {"kind": "driver", "label": "FA3 (servo)", "pivot": [388, 140], "chord": 62, "pivot_frac": 0.3, "hdf_deg": 52, "ld_deg": 0,
+                "thickness": 0.14, "camber": -0.06, "servo": {"w": 30, "h": 18},
+                "points": {"to_fa2": {"r": 16, "offset_deg": null}, "to_fa4": {"r": 16, "offset_deg": null}}},
+        "FA4": {"kind": "flap", "label": "FA4", "pivot": [433, 206], "chord": 70, "pivot_frac": 0.3, "hdf_deg": 62, "ld_deg": 0,
+                "thickness": 0.12, "camber": -0.06, "points": {"drive": {"r": 15, "offset_deg": null}}}
+      },
+      "links": [
+        {"from": ["FA3", "to_fa2"], "to": ["FA2", "drive"]},
+        {"from": ["FA3", "to_fa4"], "to": ["FA4", "drive"]}
+      ]
+    },
+    "RW2": {
+      "label": "Rear wing · RW2 (B3-26) single motor, bellcrank, ganged flaps",
+      "outline": {"start": [545, 155], "curve_ctrl": [475, 40], "curve_end": [270, 22], "then": [[42, 22], [42, 490], [545, 490]]},
+      "bodies": {
+        "MAIN": {"kind": "fixed", "label": "Main", "foil": {"le": [118, 205], "chord": 383, "angle_deg": 19.5, "thickness": 0.13, "camber": -0.06}},
+        "RB1": {"kind": "fixed", "label": "RB1", "foil": {"le": [138, 420], "chord": 103, "angle_deg": 5, "thickness": 0.13, "camber": -0.05}},
+        "MOTOR": {"kind": "driver", "label": "Motor", "pivot": [190, 205], "rotation_deg": -90, "motor_r": 14,
+                  "points": {"crank": {"r": 14, "offset_deg": null}}},
+        "BELL": {"kind": "rocker", "label": "Bellcrank", "pivot": [408, 362], "rotation_deg": 35,
+                 "points": {"from_motor": {"r": 24, "offset_deg": null}, "to_rb2": {"r": 22, "offset_deg": null}, "to_ra": {"r": 20, "offset_deg": null}}},
+        "RB2": {"kind": "flap", "label": "RB2", "pivot": [246, 452], "chord": 82, "pivot_frac": 0.3, "hdf_deg": 40, "ld_deg": -2,
+                "thickness": 0.14, "camber": -0.06, "points": {"drive": {"r": 18, "offset_deg": null}}},
+        "RA2": {"kind": "flap", "label": "RA2", "pivot": [480, 352], "chord": 60, "pivot_frac": 0.3, "hdf_deg": 60, "ld_deg": 0,
+                "thickness": 0.14, "camber": -0.06, "points": {"drive": {"r": 12, "offset_deg": null}, "gang": {"r": 20, "offset_deg": -60}}},
+        "RA3": {"kind": "flap", "label": "RA3", "pivot": [494, 400], "chord": 60, "pivot_frac": 0.3, "hdf_deg": 60, "ld_deg": 0,
+                "thickness": 0.14, "camber": -0.06, "points": {"gang": {"r": 20, "offset_deg": null}}},
+        "RA4": {"kind": "flap", "label": "RA4", "pivot": [497, 448], "chord": 60, "pivot_frac": 0.3, "hdf_deg": 60, "ld_deg": 0,
+                "thickness": 0.14, "camber": -0.06, "points": {"gang": {"r": 20, "offset_deg": null}}}
+      },
+      "links": [
+        {"from": ["MOTOR", "crank"], "to": ["BELL", "from_motor"]},
+        {"from": ["BELL", "to_rb2"], "to": ["RB2", "drive"]},
+        {"from": ["BELL", "to_ra"], "to": ["RA2", "drive"]},
+        {"from": ["RA2", "gang"], "to": ["RA3", "gang"]},
+        {"from": ["RA3", "gang"], "to": ["RA4", "gang"]}
+      ]
+    }
+  }
+}

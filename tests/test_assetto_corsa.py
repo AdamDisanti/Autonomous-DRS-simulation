@@ -99,7 +99,7 @@ def test_physics_carries_team_numbers(cars):
     k_roll = (float(s["FRONT"]["SPRING_RATE"]) * t * t / 2 + float(s["ARB"]["FRONT"]) * t * t) * math.pi / 180
     assert k_roll == pytest.approx(K.FRONT_ROLL_STIFFNESS_NM_DEG, rel=0.01)
 
-    # Aero: D19 HD downforce split and drag area at 1 m^2 reference.
+    # Aero: kr27-01AERO-dec HD downforce split and drag area at 1 m^2 reference.
     front = read_lut(car / "data" / "wing_front_AOA_CL.lut")[0][1]
     rear = read_lut(car / "data" / "wing_rear_AOA_CL.lut")[0][1]
     assert front + rear == pytest.approx(K.AERO_CL_A, rel=1e-3)

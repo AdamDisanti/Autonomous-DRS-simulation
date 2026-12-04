@@ -16,7 +16,7 @@ function build() {
   const rows = ["hd", "ld"].map(m => `<tr class="${m}"><td>${m === "hd" ? "HDF" : "LD"}</td>` +
     AERO_FIELDS.map(([k, , st]) => `<td><input type="number" id="ls_${m}_${k}" step="${st}"></td>`).join("") + "</tr>").join("");
   root.innerHTML = `
-    <table class="lsaero" title="Aero map per mode. Defaults: team map from AoA sweeps, D20 (2026-11-29); LD is an estimate.">
+    <table class="lsaero" title="Aero map per mode. Defaults: team map from AoA sweeps, kr27-02AERO-dec (2026-11-29); LD is an estimate.">
       <thead><tr><th></th>${AERO_FIELDS.map(([, h]) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>
     </table>
     <div class="lsderived" id="lsDerived"></div>

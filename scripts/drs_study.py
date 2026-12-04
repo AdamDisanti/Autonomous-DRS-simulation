@@ -55,27 +55,33 @@ mq = matlab_env.mq  # path as a MATLAB string literal
 ROUND1_GRID = ((40, 50, 60, 70), (40, 65, 90), (0.4, 0.6, 0.8), (3, 5), (0.025, 0.1, 0.25), (20, 40))
 
 
+def settings(th0: dict, tm0: dict, name, speed, throttle, ay, steer, dwell, lift) -> dict:
+    """One DRS setting from the config's thresholds/timing: LD entry gates, with the workbench's exit gaps
+    (speed -10 km/h, throttle -25 %, lateral g +0.25, steering +0.8 deg, kept under the immediate-HD guards)."""
+    imm_ay, imm_steer = th0["immediate_hd_abs_ay_g"], th0["immediate_hd_abs_steer_deg"]
+    t, tm = copy.deepcopy(th0), copy.deepcopy(tm0)
+    exit_thr = max(lift, throttle - 25)
+    throttle = max(throttle, exit_thr + 10)  # keep a throttle hysteresis gap
+    t.update(ld_enter_speed_kmh=speed, ld_exit_speed_kmh=speed - 10,
+             ld_enter_throttle_pct=throttle, ld_exit_throttle_pct=exit_thr,
+             ld_enter_max_abs_ay_g=min(ay, imm_ay - 0.01), ld_exit_abs_ay_g=min(ay + 0.25, imm_ay - 0.01),
+             ld_enter_max_abs_steer_deg=min(steer, imm_steer - 0.1),
+             ld_exit_abs_steer_deg=min(steer + 0.8, imm_steer - 0.1),
+             immediate_hd_throttle_pct=lift)
+    tm["ld_enter_s"] = dwell
+    name = name or f"{speed} km/h · {throttle}% · {ay} g · {steer}° · {int(dwell * 1000)} ms · lift<{lift}%"
+    return {"name": name, "thresholds": t, "timing": tm}
+
+
 def candidate_grid(base: dict, count: int, seed: int, grid=ROUND1_GRID, anchors: bool = True,
                    prefix: str = "c") -> list[dict]:
     """Anchors plus a seeded sample of a factorial grid over the LD entry/exit conditions.
     Immediate-HD brake / deceleration / lateral / steering guards stay at the config values;
     only the throttle-lift close threshold varies."""
     th0, tm0 = base["thresholds"], base["timing"]
-    imm_ay, imm_steer = th0["immediate_hd_abs_ay_g"], th0["immediate_hd_abs_steer_deg"]
 
     def make(name, speed, throttle, ay, steer, dwell, lift):
-        t, tm = copy.deepcopy(th0), copy.deepcopy(tm0)
-        exit_thr = max(lift, throttle - 25)
-        throttle = max(throttle, exit_thr + 10)  # keep a throttle hysteresis gap
-        t.update(ld_enter_speed_kmh=speed, ld_exit_speed_kmh=speed - 10,
-                 ld_enter_throttle_pct=throttle, ld_exit_throttle_pct=exit_thr,
-                 ld_enter_max_abs_ay_g=min(ay, imm_ay - 0.01), ld_exit_abs_ay_g=min(ay + 0.25, imm_ay - 0.01),
-                 ld_enter_max_abs_steer_deg=min(steer, imm_steer - 0.1),
-                 ld_exit_abs_steer_deg=min(steer + 0.8, imm_steer - 0.1),
-                 immediate_hd_throttle_pct=lift)
-        tm["ld_enter_s"] = dwell
-        name = name or f"{speed} km/h · {throttle}% · {ay} g · {steer}° · {int(dwell * 1000)} ms · lift<{lift}%"
-        return {"name": name, "thresholds": t, "timing": tm}
+        return settings(th0, tm0, name, speed, throttle, ay, steer, dwell, lift)
 
     out = [{"name": "Config settings", "thresholds": copy.deepcopy(th0), "timing": copy.deepcopy(tm0)},
            make("Oct activation-study pick", 60, 75, 0.7, 3, 0.025, 20),
@@ -96,13 +102,23 @@ def launch(cmd: str, log: Path, nice: int = 0) -> subprocess.Popen:
     return subprocess.Popen([*prefix, matlab_exe(), "-batch", cmd], stdout=f, stderr=subprocess.STDOUT, cwd=ROOT)
 
 
+def engine_paths(study: Path) -> str:
+    """MATLAB path setup for a task-queue study. Studies whose spec says "patched" put the UCF-patched
+    controller (scripts/workbench_patch.py) first on the path, shadowing the workbench's own copy."""
+    script = f"addpath({mq(WORKBENCH / 'engine')}); addpath({mq(ROOT / 'scripts' / 'matlab')}); "
+    spec = study / "hardware-spec.json"
+    if spec.exists() and json.loads(spec.read_text()).get("patched"):
+        import workbench_patch
+        script += f"addpath({mq(workbench_patch.build())}); "
+    return script
+
+
 def start_workers(study: Path, ids, nice: int = 0) -> list[subprocess.Popen]:
     st = json.loads((study / "status.json").read_text())
     fn = "drs_task_worker" if st.get("type") == "hardware" else "drs_queue_worker"
     procs = []
     for w in ids:
-        procs.append(launch(f"addpath({mq(WORKBENCH / 'engine')}); addpath({mq(ROOT / 'scripts' / 'matlab')}); "
-                            f"{fn}({mq(study)}, {w})", study / "logs" / f"worker-{w}.log", nice))
+        procs.append(launch(engine_paths(study) + f"{fn}({mq(study)}, {w})", study / "logs" / f"worker-{w}.log", nice))
         time.sleep(2)  # stagger license checkout and the prepared.mat load
     return procs
 
@@ -439,19 +455,19 @@ def hardware(args) -> int:
             tasks = hw_tasks(base, cands)
         spec_path.write_text(json.dumps({"source_config": args.config, "plan": args.plan, "candidates": cands,
                                          "grid": grid, "tasks": tasks}, indent=1))
-    spec = json.loads(spec_path.read_text())
     _use_spec_power(study)
+    return run_task_queue(study, args.name, args.workers)
+
+
+def run_task_queue(study: Path, name: str, workers: int) -> int:
+    """Build each (course, power) once, queue the spec's tasks (skipping finished ones), run the workers,
+    then write the plan's report. Shared by `hardware`, `switching` and `zones` (whose zone maps come from
+    the prepared reference laps, so tasks are queued after the build)."""
+    spec = json.loads((study / "hardware-spec.json").read_text())
     tasks = spec["tasks"]
-    done = {p.name for p in (study / "tasks").glob("task-*.json")}
-    for t in tasks:
-        name = f"task-{t['id']:03d}.json"
-        if name not in done and not (study / "queue/pending" / name).exists():
-            (study / "queue/pending" / name).write_text(json.dumps(t))
-    for stale in (study / "queue/claimed").glob("*"):
-        stale.unlink()
     keys = sorted({t["prepare_key"] for t in tasks})
-    write_status(study, type="hardware", plan=spec.get("plan", "hardware"), name=args.name, phase="preparing",
-                 started=time.time(), workers=args.workers, total=len(tasks), prepare_total=len(keys),
+    write_status(study, type="hardware", plan=spec.get("plan", "hardware"), name=name, phase="preparing",
+                 started=time.time(), workers=workers, total=len(tasks), prepare_total=len(keys),
                  coupling_passes=tasks[-1]["config"].get("coupling_passes"))
     procs = []
     for key in keys:  # one vehicle/track build per (course, power[, fixed wing]), in parallel
@@ -460,15 +476,26 @@ def hardware(args) -> int:
         t = min((t for t in tasks if t["prepare_key"] == key), key=lambda t: t["kind"] != "locked")
         cfg_path = study / "prepared" / f"{key}.json"
         cfg_path.write_text(json.dumps(t["config"]))
-        procs.append(launch(f"addpath({mq(WORKBENCH / 'engine')}); addpath({mq(ROOT / 'scripts' / 'matlab')}); "
-                            f"drs_prepare({mq(study)}, '{key}', {mq(cfg_path)})", study / "logs" / f"prepare-{key}.log"))
+        procs.append(launch(engine_paths(study) + f"drs_prepare({mq(study)}, '{key}', {mq(cfg_path)})",
+                            study / "logs" / f"prepare-{key}.log"))
         time.sleep(2)
     if any(p.wait() != 0 for p in procs) or len(list((study / "prepared").glob("*.mat"))) < len(keys):
         write_status(study, phase="failed", error="prepare failed; see logs/prepare-*.log")
         return 1
+    if spec.get("plan") == "zones":
+        import drs_zones
+        drs_zones.fill_zone_maps(study)
+        tasks = json.loads((study / "hardware-spec.json").read_text())["tasks"]
+    done = {p.name for p in (study / "tasks").glob("task-*.json")}
+    for t in tasks:
+        fname = f"task-{t['id']:03d}.json"
+        if fname not in done and not (study / "queue/pending" / fname).exists():
+            (study / "queue/pending" / fname).write_text(json.dumps(t))
+    for stale in (study / "queue/claimed").glob("*"):
+        stale.unlink()
     write_status(study, phase="running", running_since=time.time())
-    print(f"running {len(tasks)} tasks on {args.workers} workers…", flush=True)
-    codes = [p.wait() for p in start_workers(study, range(1, args.workers + 1))]
+    print(f"running {len(tasks)} tasks on {workers} workers…", flush=True)
+    codes = [p.wait() for p in start_workers(study, range(1, workers + 1))]
     if outstanding(study) == 0 or not matlab_ram_gb():
         hw_report(study)
         write_status(study, phase="done", finished=time.time(), worker_exit_codes=codes)
@@ -477,6 +504,12 @@ def hardware(args) -> int:
 
 def hw_report(study: Path) -> dict:
     st = json.loads((study / "status.json").read_text())
+    if st.get("plan") == "switching":
+        import drs_switching
+        return drs_switching.summarize(study)
+    if st.get("plan") == "zones":
+        import drs_zones
+        return drs_zones.summarize(study)
     return gap_summarize(study) if st.get("plan") == "gap" else hw_summarize(study)
 
 
@@ -779,7 +812,15 @@ def render(study: Path) -> tuple[str, bool]:
         eta = f"   ETA ~{mmss((total - len(rows)) / rate)}" if rate and len(rows) < total else ""
     per = "  ".join(f"{t} {sum(r.get('track') == t for r in rows)}" for t in TRACKS)
     lines.append(f"[{bar(frac)}] {len(rows)}/{total} tasks ({per}){eta}")
-    for line in (hw_headline(rows) if st.get("type") == "hardware" else []):
+    if st.get("plan") == "switching":
+        import drs_switching
+        headline = drs_switching.headline(rows)
+    elif st.get("plan") == "zones":
+        import drs_zones
+        headline = drs_zones.headline(rows)
+    else:
+        headline = hw_headline(rows) if st.get("type") == "hardware" else []
+    for line in headline:
         lines.append(line)
     for t in (TRACKS if st.get("type") != "hardware" else ()):
         ok = [r for r in rows if r.get("track") == t and not r.get("error")]
@@ -871,12 +912,31 @@ def main() -> None:
     aw.add_argument("study")
     aw.add_argument("--count", type=int, default=2)
     aw.add_argument("--nice", type=int, default=5)
+    sw = sub.add_parser("switching", help="when should DRS switch? opening delay x re-open lockout x lateral-g gate, "
+                        "plus a perfect-preview DRS-zones benchmark (scripts/drs_switching.py)")
+    sw.add_argument("--config", required=True)
+    sw.add_argument("--name", required=True)
+    sw.add_argument("--workers", type=int, default=matlab_env.suggested_workers(),
+                    help="parallel MATLABs (default: what this computer's cores and memory allow)")
+    sw.add_argument("--resume", action="store_true")
+    sw.add_argument("--dry-run", action="store_true", help="write the task list and stop")
+    zo = sub.add_parser("zones", help="distance-based DRS zones (kr27-01ZONE-dec): zone map from a reference lap, corner-exit "
+                        "gates, position error (scripts/drs_zones.py)")
+    zo.add_argument("--config", required=True)
+    zo.add_argument("--name", required=True)
+    zo.add_argument("--workers", type=int, default=matlab_env.suggested_workers(),
+                    help="parallel MATLABs (default: what this computer's cores and memory allow)")
+    zo.add_argument("--resume", action="store_true")
+    zo.add_argument("--dry-run", action="store_true", help="write the task list and stop")
     s = sub.add_parser("summary")
     s.add_argument("study")
     a = ap.parse_args()
-    if a.cmd in ("run", "hardware", "add-workers"):
+    if a.cmd in ("run", "hardware", "add-workers", "switching", "zones"):
+        import drs_switching
+        import drs_zones
         with matlab_env.keep_awake():  # a sleeping laptop stalls every worker
-            sys.exit({"run": run, "hardware": hardware, "add-workers": add_workers}[a.cmd](a))
+            sys.exit({"run": run, "hardware": hardware, "add-workers": add_workers,
+                      "switching": drs_switching.switching, "zones": drs_zones.zones}[a.cmd](a))
     if a.cmd == "run":
         sys.exit(run(a))
     elif a.cmd == "watch":

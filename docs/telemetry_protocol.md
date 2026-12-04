@@ -1,7 +1,7 @@
 # Telemetry protocol v1 (ESP32 → laptop)
 
 The ESP32 reads the MoTeC CAN stream, runs the active aero supervisor, and sends **telemetry frames** to the
-pit-wall laptop. The same frames travel over any link: USB serial now, Wi-Fi UDP next (decision D16).
+pit-wall laptop. The same frames travel over any link: USB serial now, Wi-Fi UDP next (decision kr27-01TLM-dec).
 Reference implementation: `sim/pitwall/protocol.py`. The ESP32 firmware must match it byte for byte, and
 `tests/test_pitwall.py` holds the test vectors.
 

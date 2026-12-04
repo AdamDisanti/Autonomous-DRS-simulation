@@ -14,8 +14,8 @@ import math
 import random
 
 from .core import (CHANNELS, FAULTS, LS_CHECK, MAX_CHANNELS, POS_STATUS, REASONS, SIGNAL_STATUS,
-                   SIGNALS, STATES, TARGETS, Inputs, Output, Supervisor, config_from_dict, fault_names,
-                   inhibit_names)
+                   SIGNALS, STATES, TARGETS, ZONE_STATUS, Inputs, Output, Supervisor, config_from_dict,
+                   fault_names, inhibit_names)
 from .plant import ChannelPlant
 
 U32 = 0xFFFFFFFF
@@ -60,6 +60,14 @@ class Sim:
         self.service_request = service_mode    # only honored on the first tick (POWER_ON_INIT)
         self.service_exit = False              # one-tick pulse
         self.fault_reset = False               # one-tick pulse
+
+        # DRS zones (kr27-01ZONE-dec): the position estimate is outside the core; here the driver of the sim sets
+        # position_m (m along the lap) and the zone map decides in_zone. None = no estimate at all.
+        self.zone_map = None                   # zones.ZoneMap
+        self.position_m: float | None = None
+        self.position_bias_m = 0.0             # injected estimator error (+ = thinks it is further along)
+        self.position_lost = False             # estimator reports invalid (GPS lost, distance not synced)
+        self.position_stale = False            # estimator stops updating (keeps its last answer)
 
         self.now = start_ms  # unbounded sim time; the C core sees it wrapped to uint32
         self.inputs = Inputs()
@@ -116,6 +124,13 @@ class Sim:
                 s.source_valid = name not in self.source_invalid
             inp.can_last_rx_ms = now32
             inp.can_ever_rx = True
+
+        z = inp.zone
+        if self.zone_map is not None and self.position_m is not None and not self.position_stale:
+            z.received = True
+            z.position_valid = not self.position_lost
+            z.in_zone = self.zone_map.contains(self.position_m + self.position_bias_m)
+            z.timestamp_ms = now32
 
         inp.manual_inhibit = self.manual_inhibit
         inp.actuator_supply_good = self.actuator_power
@@ -174,6 +189,10 @@ class Sim:
             "actuator_power": self.actuator_power,
             "can_silent": self.can_silent,
             "controller_dead": self.controller_dead,
+            "zone_status": ZONE_STATUS[o.zone_status],
+            "in_zone": bool(self.inputs.zone.in_zone) if self.inputs.zone.received else None,
+            "ld_via_zone": bool(o.ld_via_zone),
+            "position_m": self.position_m,
         }
         for i, name in enumerate(SIGNALS):
             r[name] = self.inputs.signal[i].value if self.inputs.signal[i].received else math.nan

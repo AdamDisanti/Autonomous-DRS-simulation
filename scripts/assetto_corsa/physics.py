@@ -293,7 +293,7 @@ def data_files(variant: str, screen_name: str) -> dict[str, str]:
                                         (90, 0.97), (110, 0.92), (140, 0.85)])
     files["kr27_lc0_wear.lut"] = lut([(0, 100), (20, 100), (40, 99.5), (80, 98), (120, 96), (200, 92)])
 
-    # Aero: the D19 HD map as two downforce points on the axles (exact 48.5% balance at any speed,
+    # Aero: the kr27-01AERO-dec HD map as two downforce points on the axles (exact 48.5% balance at any speed,
     # no pitch/ride-height sensitivity) plus all drag on the body. Area = CHORD * SPAN = 1 m^2,
     # so each LUT value is a CL*A or CD*A share. Positive CL = downforce.
     cl_front = K.AERO_CL_A * K.AERO_FRONT_FRACTION

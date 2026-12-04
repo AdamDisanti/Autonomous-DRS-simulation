@@ -262,7 +262,7 @@ def report(args, results: dict, errors: dict, secs: float) -> list[str]:
 
 # ---------------------------------------------------------------- study (drs_study.py)
 def cmd_study(rest: list[str]) -> int:
-    if rest and rest[0] in ("run", "hardware") and "--config" not in rest and "-h" not in rest and "--help" not in rest:
+    if rest and rest[0] in ("run", "hardware", "switching", "zones") and "--config" not in rest and "-h" not in rest and "--help" not in rest:
         rest = [*rest, "--config", str(matlab_env.CURRENT_CONFIG)]
     if rest and rest[0] == "watch" and len(rest) == 1:
         studies = sorted((ROOT / "results/drs_workbench/studies").glob("*/status.json"), key=lambda p: p.stat().st_mtime)

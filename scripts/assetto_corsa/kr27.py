@@ -1,7 +1,7 @@
 """KR27 numbers for the Assetto Corsa driver-training car, with where each one came from.
 
 Sources (local, gitignored): car_data/vehicle/setup/QuasiNutsack_Vehicle_Template.xlsx ("workbook"),
-car_data/vehicle/setup/kr27_setup_baseline.json ("setup baseline"), docs/decisions.md D19 (aero),
+car_data/vehicle/setup/kr27_setup_baseline.json ("setup baseline"), docs/decisions.md kr27-01AERO-dec (aero),
 the 2026-07-13 Lot D MoTeC log ("log") and the LC0 tire data ("TTC"; licensed to the team, only
 the fitted numbers below are kept). PLACEHOLDER marks a guess with no team source yet.
 
@@ -65,7 +65,7 @@ TIRE_RATE_N_M = 110000.0         # PLACEHOLDER vertical stiffness, typical 10 in
 # percentile) at 72 km/h top speed. These tires give roughly 1.5-1.6 g at the limit, which leaves
 # room for a driver who wasn't at the limit in a parking lot.
 
-# --- aero: D19 high-downforce (closed) map --------------------------------------------------------
+# --- aero: kr27-01AERO-dec high-downforce (closed) map --------------------------------------------------------
 AERO_CL_A = 4.01 * 1.102         # 4.419 m^2
 AERO_CD_A = 1.55 * 1.102         # 1.708 m^2
 AERO_FRONT_FRACTION = 0.485

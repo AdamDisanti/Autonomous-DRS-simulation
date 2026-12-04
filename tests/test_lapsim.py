@@ -98,7 +98,7 @@ def test_matlab_config_keeps_gaps_and_rereferences_ld():
         "ld_enter_speed_kmh": 60, "ld_exit_speed_kmh": 50, "ld_enter_throttle_pct": 30, "ld_exit_throttle_pct": 20,
         "immediate_hd_throttle_pct": 20, "ld_enter_max_brake_pct": 3, "immediate_hd_brake_pct": 5,
         "ld_enter_max_abs_steer_deg": 5, "ld_exit_abs_steer_deg": 5.8, "immediate_hd_abs_steer_deg": 6}}
-    hd, ld_in = L.AeroMode(4.01, 1.55, 48.5, 1.102), L.AeroMode(2.54, 0.93, 64.8, 1.0078)  # D19 map
+    hd, ld_in = L.AeroMode(4.01, 1.55, 48.5, 1.102), L.AeroMode(2.54, 0.93, 64.8, 1.0078)  # kr27-01AERO-dec map
     cfg = build_config(base, hd, ld_in, L.Triggers(80, 50, 2, 3), "autocross")
     th, ld = cfg["thresholds"], cfg["aero"]["modes"]["LD"]
     assert (th["ld_exit_speed_kmh"], th["ld_exit_throttle_pct"], th["immediate_hd_throttle_pct"]) == (70, 40, 40)

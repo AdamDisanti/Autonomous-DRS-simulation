@@ -33,6 +33,7 @@ TARGETS = ("NONE", "HDF", "LD")
 POS_STATUS = ("NOT_COMMANDED", "REQUESTED", "IN_MOTION", "CONFIRMED", "UNCONFIRMED", "UNKNOWN")
 SIGNAL_STATUS = ("NEVER_RECEIVED", "FRESH_VALID", "FRESH_IMPLAUSIBLE", "STALE", "SOURCE_INVALID")
 LS_CHECK = ("OK", "BOTH_PRESSED", "PRESSED_AWAY", "NOT_PRESSED_AT_END")
+ZONE_STATUS = ("DISABLED", "ACTIVE", "FALLBACK_NO_POSITION", "FALLBACK_STALE")
 
 FAULTS = {
     "CAN_BUS_SILENT": 1 << 0,
@@ -81,6 +82,19 @@ class ChannelFeedback(C.Structure):
     ]
 
 
+class ZoneInput(C.Structure):
+    _fields_ = [
+        ("received", C.c_bool),
+        ("position_valid", C.c_bool),
+        ("in_zone", C.c_bool),
+        ("timestamp_ms", C.c_uint32),
+    ]
+
+
+ZONE_FLOAT_KEYS = ("zone_entry_speed_mps", "zone_exit_speed_mps", "zone_entry_throttle", "zone_exit_throttle",
+                   "zone_entry_max_lat_accel_mps2", "zone_entry_max_steering_rad", "zone_entry_max_yaw_rate_rps")
+
+
 class Config(C.Structure):
     _fields_ = [
         ("signal_required", C.c_bool * NSIG),
@@ -110,6 +124,10 @@ class Config(C.Structure):
         ("ls_expect_released_deg", C.c_float),
         ("ls_debounce_ms", C.c_uint32),
         ("variable_aero_enabled", C.c_bool),
+        ("zone_mode_enabled", C.c_bool),
+        ("zone_input_timeout_ms", C.c_uint32),
+        *[(k, C.c_float) for k in ZONE_FLOAT_KEYS],
+        ("zone_entry_debounce_ms", C.c_uint32),
     ]
 
 
@@ -124,6 +142,7 @@ class Inputs(C.Structure):
         ("service_exit", C.c_bool),
         ("fault_reset_request", C.c_bool),
         ("channel", ChannelFeedback * MAX_CHANNELS),
+        ("zone", ZoneInput),
     ]
 
 
@@ -146,6 +165,8 @@ class Output(C.Structure):
         ("signal_status", C.c_uint8 * NSIG),
         ("transition_count", C.c_uint32),
         ("state_entered_ms", C.c_uint32),
+        ("zone_status", C.c_uint8),
+        ("ld_via_zone", C.c_bool),
     ]
 
 
@@ -235,6 +256,13 @@ def config_from_dict(d: dict) -> Config:
     cfg.ls_expect_released_deg = _f(ls.get("expect_released_deg"))
     cfg.ls_debounce_ms = _ms(ls.get("debounce_ms"))
     cfg.variable_aero_enabled = bool(d.get("variable_aero_enabled", False))
+    # DRS zones (kr27-01ZONE-dec): "zones": {"enabled", "input_timeout_ms", "entry_debounce_ms", "entry_speed_mps", ...}
+    z = d.get("zones") or {}
+    cfg.zone_mode_enabled = bool(z.get("enabled", False))
+    cfg.zone_input_timeout_ms = _ms(z.get("input_timeout_ms"))
+    cfg.zone_entry_debounce_ms = _ms(z.get("entry_debounce_ms"))
+    for key in ZONE_FLOAT_KEYS:
+        setattr(cfg, key, _f(z.get(key.removeprefix("zone_"))))
     return cfg
 
 

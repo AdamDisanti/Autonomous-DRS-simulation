@@ -26,6 +26,9 @@ Use `py aero.py ...` on Windows and `python3 aero.py ...` on macOS. All commands
    - Say the results are research estimates, and that LD values may be estimates.
    - Tell the user the laps are watchable in the dashboard: Pit wall → MATLAB sim → `workbench_<track>_<name>`.
 4. **Studies** (trigger tuning, mass/actuator sweeps): `aero.py matlab study run|hardware|watch ...`.
+   **When should DRS switch?** (opening delay, re-open lockout, lateral-g gate, DRS-zones benchmark; scores
+   lap time *and* switching quality): `aero.py matlab study switching --name <date>_switching` (~1 h), then read
+   its `report.md`. Lap-time-only rankings reward chatter; use this one for switching decisions.
    - 30–60 minutes each. Check with the user before starting one.
    - When reading ideal-benchmark numbers, subtract its bias (docs/matlab_sims.md).
 5. **If the team's aero map itself changes** (not just a what-if):

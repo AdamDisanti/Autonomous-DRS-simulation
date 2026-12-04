@@ -1,0 +1,63 @@
+/* Pit wall layout (pitlayout.js): View side panel, card grid, collapse / move / resize. */
+#viewPit { display: flex; align-items: flex-start; gap: 14px; max-width: 1840px; }
+#viewPit[hidden] { display: none; }
+#pitGrid { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 8px; column-gap: 14px; row-gap: 0; grid-auto-flow: row dense; align-items: start; }
+#pitGrid > .note { grid-column: 1 / -1; margin-bottom: 14px !important; }
+#pitGrid > .pcard { margin-bottom: 14px; position: relative; display: flex; flex-direction: column; }
+@media (max-width: 1000px) { #pitGrid > .pcard { grid-column: span 12 !important; } }
+
+/* card header: drag handle, collapse and hide buttons */
+.pcard > .phead { justify-content: flex-start; align-items: center; cursor: grab; user-select: none; touch-action: none; margin: -6px -6px 10px; padding: 6px; border-radius: 8px; }
+.pcard > .phead:hover { background: rgba(255,255,255,.03); }
+.pcard > .phead > span { margin-left: auto; }
+.pcard > .phead button.pcol, .pcard > .phead button.phide { border: 0; background: transparent; color: var(--muted); padding: 0 4px; line-height: 1; font-size: 13px; border-radius: 5px; cursor: pointer; }
+.pcard > .phead button.pcol:hover, .pcard > .phead button.phide:hover { color: var(--ink); background: var(--panel2); }
+.pcard > .phead button.phide { opacity: 0; margin-left: 4px; font-size: 11px; }
+.pcard > .phead:hover button.phide { opacity: 1; }
+.pcard.collapsed > .pbody, .pcard.collapsed > .presize { display: none; }
+.pcard.collapsed > .phead { margin-bottom: -6px; }
+.pcard > .pbody { min-width: 0; }
+body.pl-moving, body.pl-moving * { cursor: grabbing !important; user-select: none; }
+.pcard.pdragging { opacity: .45; outline: 2px dashed var(--teal); outline-offset: -2px; }
+.pcard.presizing { outline: 2px dashed var(--sw); outline-offset: -2px; }
+.pdrag-chip { position: fixed; z-index: 50; pointer-events: none; background: var(--teal); color: #04121a; font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 7px; box-shadow: 0 6px 20px rgba(0,0,0,.5); white-space: nowrap; }
+
+/* fixed height (after a resize): the body scrolls, and plots stretch to fill it */
+.pcard.fixedh > .pbody { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.pcard.fixedh > .pbody > canvas { flex: 1 1 auto; height: auto !important; min-height: 80px; }
+.pcard.fixedh > .pbody > #tiresvg { flex: 1 1 auto; min-height: 0; height: 100%; }
+.pcard.fixedh > .pbody > .chtable { max-height: none; flex: 1 1 auto; min-height: 0; }
+.pcard.fixedh .pav { flex: 1 1 auto; min-height: 0; }
+.presize { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; border-radius: 0 0 12px 0; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--line) 50%, var(--line) 60%, transparent 60%, transparent 70%, var(--line) 70%, var(--line) 80%, transparent 80%); opacity: .7; }
+.presize:hover { opacity: 1; background: linear-gradient(135deg, transparent 50%, var(--teal) 50%, var(--teal) 60%, transparent 60%, transparent 70%, var(--teal) 70%, var(--teal) 80%, transparent 80%); }
+
+/* View side panel (collapses to a rail, like a CAD browser tree) */
+#pitSide { flex: 0 0 210px; position: sticky; top: 74px; max-height: calc(100vh - 90px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; font-size: 13px; }
+.pside-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pside-head b { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; }
+.pside-tog { padding: 0 7px; font-size: 13px; line-height: 20px; }
+.pside-k { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.pside-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 7px; cursor: pointer; }
+.pside-item:hover { background: var(--panel2); }
+.pside-item input { margin: 0; accent-color: var(--teal); }
+.pside-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pside-item.off span { color: var(--muted); }
+.pside-item i { font-style: normal; color: var(--muted); font-size: 10px; visibility: hidden; }
+.pside-item.coll i { visibility: visible; }
+.pside-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 10px; }
+.pside-btns button { padding: 4px 6px; font-size: 11.5px; }
+.pside-tip { color: var(--muted); font-size: 11px; margin: 10px 0 0; line-height: 1.4; }
+.pside-rail { display: none; }
+#viewPit.side-collapsed #pitSide { flex-basis: 38px; padding: 6px 4px; }
+#viewPit.side-collapsed #pitSide > :not(.pside-rail) { display: none; }
+#viewPit.side-collapsed .pside-rail { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; padding: 8px 0; border: 0; background: transparent; }
+.pside-rail em { writing-mode: vertical-rl; font-style: normal; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+@media (max-width: 800px) { #viewPit { flex-direction: column; } #pitSide { position: static; width: 100%; flex-basis: auto; max-height: none; } }
+
+/* Aero elements card */
+.pav { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-items: start; }
+.pav-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.pav-top .lamp { font-size: 11px; padding: 3px 9px; }
+.pav-top button.mini { margin-left: 0; font-size: 11px; padding: 2px 8px; }

@@ -1,6 +1,6 @@
 {
  "schema_version": "drs.config.v1",
- "name": "Team aero 2026-11-29 (AoA sweeps, D20)",
+ "name": "Team aero 2026-11-29 (AoA sweeps, kr27-02AERO-dec)",
  "track": "endurance",
  "racing_line_enabled": true,
  "repeat_lap_count": 10,
@@ -37,7 +37,7 @@
   "use_medium_mode": false,
   "area_m2": 1.106,
   "density_kg_m3": 1.225,
-  "provenance": "Team values from angle-of-attack sweeps received 2026-11-29 (D20): HD CL 4.016 CD 1.577 front 52% A 1.106 m2; LD CL 3.0 CD 1.0 front 62% A 0.963 m2 (LD = close estimate). LD re-referenced to 1.106 m2 keeping CL*A and CD*A.",
+  "provenance": "Team values from angle-of-attack sweeps received 2026-11-29 (kr27-02AERO-dec): HD CL 4.016 CD 1.577 front 52% A 1.106 m2; LD CL 3.0 CD 1.0 front 62% A 0.963 m2 (LD = close estimate). LD re-referenced to 1.106 m2 keeping CL*A and CD*A.",
   "modes": {
    "HD": {
     "cl_down": 4.016,

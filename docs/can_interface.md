@@ -24,7 +24,7 @@ a frame layout.
    template** on a free ID range and document it here. Same for any new sensors (steering, tire temp/pressure,
    front brake), whichever device they connect to.
 3. Put the ESP32 in TWAI **listen-only** mode for the vehicle bus until the team agrees it may transmit
-   (decision D2 says the ESP32 will eventually send DRS status to MoTeC for logging).
+   (decision kr27-02ARCH-dec says the ESP32 will eventually send DRS status to MoTeC for logging).
 4. Write the decode table as data (id, start bit, length, scale, offset, unit → pit wall channel id), so a template
    change is a config edit, not a firmware rewrite.
 

@@ -35,7 +35,7 @@ dampers, brake torque, hardpoints) are calculated in [`physics.py`](physics.py).
 | Steering | 2026-10-12 measurement: 130° to lock, 4.62:1 | Good |
 | Springs, roll stiffness | Setup baseline (KR25 springs, decoupled heave/roll mapped to corner springs + ARBs) | Medium |
 | Dampers | Öhlins TTX25 C12/R12 slopes; one corner damper has to cover heave and roll | Low-medium |
-| Aero | D19 HD map: CL·A 4.42, CD·A 1.71 m², 48.5 % front; no ride-height or pitch sensitivity | Medium (CFD, not tested) |
+| Aero | kr27-01AERO-dec HD map: CL·A 4.42, CD·A 1.71 m², 48.5 % front; no ride-height or pitch sensitivity | Medium (CFD, not tested) |
 | Tires | LC0 TTC lateral fit (μ 2.65 at 720 N, load exponent 0.795) × the team's 0.65 track calibration | Medium lateral, low longitudinal/thermal |
 | Engine, gearing | Workbook torque curve and ratios; 48 hp = same curve scaled | Shape good, level is the open question |
 | Brakes | Workbook hydraulics at an 800 N pedal: 951 N·m, 74.6 % front | Medium |

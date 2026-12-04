@@ -1,6 +1,6 @@
 """Background MATLAB check for the pit wall lap sim: the same inputs on the friend's DRS workbench.
 
-Starts from the team workbench config (config/workbench/team-aoa-2026-11-29.json, decision D20),
+Starts from the team workbench config (config/workbench/team-aoa-2026-11-29.json, decision kr27-02AERO-dec),
 swaps in the pit wall's aero map and DRS triggers, and runs the 'active' and
 'locked_hd' scenarios through scripts/matlab/run_drs_workbench.m in a headless MATLAB.
 One job at a time; slow (MATLAB start-up plus two laps). Only works on a machine with MATLAB and
@@ -8,7 +8,7 @@ the (gitignored) workbench folder. Lap times are the workbench's research estima
 
 Mapping of the pit wall inputs onto the workbench config:
   * aero: the workbench has one reference area, so LD is re-referenced to the HD area keeping
-    CL*A and CD*A (the same thing the team config does by hand for D19).
+    CL*A and CD*A (the same thing the team config does by hand for kr27-01AERO-dec).
   * triggers: the LD entry values are set, and every related exit / immediate-HD threshold is
     moved by the same amount, so the config's hysteresis gaps are kept (e.g. throttle entry 30,
     exit 20, abort 20 -> entry 50 gives exit 40, abort 40). lapsim.Controller uses the same gaps.

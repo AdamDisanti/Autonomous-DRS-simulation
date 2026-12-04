@@ -66,6 +66,16 @@ void aero_config_init_tbd(aero_config_t *cfg)
     cfg->ls_expect_released_deg = NAN;
     cfg->ls_debounce_ms = AERO_TBD_MS;
     cfg->variable_aero_enabled = false;
+    cfg->zone_mode_enabled = false;
+    cfg->zone_input_timeout_ms = AERO_TBD_MS;
+    cfg->zone_entry_speed_mps = NAN;
+    cfg->zone_exit_speed_mps = NAN;
+    cfg->zone_entry_throttle = NAN;
+    cfg->zone_exit_throttle = NAN;
+    cfg->zone_entry_max_lat_accel_mps2 = NAN;
+    cfg->zone_entry_max_steering_rad = NAN;
+    cfg->zone_entry_max_yaw_rate_rps = NAN;
+    cfg->zone_entry_debounce_ms = AERO_TBD_MS;
 }
 
 bool aero_config_is_complete(const aero_config_t *cfg)
@@ -124,6 +134,27 @@ bool aero_config_is_complete(const aero_config_t *cfg)
     /* No approved variable-aero map exists yet. */
     if (cfg->variable_aero_enabled) {
         return false;
+    }
+    if (cfg->zone_mode_enabled) {
+        if (!is_set_ms(cfg->zone_input_timeout_ms) || !is_set_ms(cfg->zone_entry_debounce_ms) ||
+            !is_set_f(cfg->zone_entry_speed_mps) || !is_set_f(cfg->zone_exit_speed_mps) ||
+            !is_set_f(cfg->zone_entry_throttle) || !is_set_f(cfg->zone_exit_throttle) ||
+            !is_set_f(cfg->zone_entry_max_lat_accel_mps2) || !is_set_f(cfg->zone_entry_max_steering_rad) ||
+            !is_set_f(cfg->zone_entry_max_yaw_rate_rps)) {
+            return false;
+        }
+        /* Hysteresis must not be inverted, and the zone gates must sit inside the
+         * HDF stability limits (otherwise DRS would open straight into a close). */
+        if (cfg->zone_exit_speed_mps > cfg->zone_entry_speed_mps ||
+            cfg->zone_exit_throttle > cfg->zone_entry_throttle ||
+            !(cfg->zone_entry_max_lat_accel_mps2 >= 0.0f) ||
+            cfg->zone_entry_max_lat_accel_mps2 > cfg->hdf_lat_accel_mps2 ||
+            !(cfg->zone_entry_max_steering_rad >= 0.0f) ||
+            cfg->zone_entry_max_steering_rad > cfg->hdf_steering_rad ||
+            !(cfg->zone_entry_max_yaw_rate_rps >= 0.0f) ||
+            cfg->zone_entry_max_yaw_rate_rps > cfg->hdf_yaw_rate_rps) {
+            return false;
+        }
     }
     return true;
 }
@@ -249,6 +280,38 @@ static bool ld_hold_conditions(const aero_config_t *cfg, const aero_inputs_t *in
            sig(in, AERO_SIG_THROTTLE) >= cfg->ld_exit_throttle;
 }
 
+static aero_zone_status_t zone_status(const aero_config_t *cfg, const aero_zone_input_t *z, uint32_t now_ms)
+{
+    if (!cfg->zone_mode_enabled) {
+        return AERO_ZONE_DISABLED;
+    }
+    if (!z->received || !z->position_valid) {
+        return AERO_ZONE_FALLBACK_NO_POSITION;
+    }
+    if (elapsed(now_ms, z->timestamp_ms, cfg->zone_input_timeout_ms + 1u)) {
+        return AERO_ZONE_FALLBACK_STALE;
+    }
+    return AERO_ZONE_ACTIVE;
+}
+
+/* Corner-exit opening gates inside a DRS zone. Stability limits are checked
+ * separately (stability_demand) and always win. */
+static bool zone_entry_conditions(const aero_config_t *cfg, const aero_inputs_t *in)
+{
+    return in->zone.in_zone &&
+           sig(in, AERO_SIG_SPEED) >= cfg->zone_entry_speed_mps &&
+           sig(in, AERO_SIG_THROTTLE) >= cfg->zone_entry_throttle &&
+           fabsf(sig(in, AERO_SIG_LAT_ACCEL)) <= cfg->zone_entry_max_lat_accel_mps2 &&
+           fabsf(sig(in, AERO_SIG_STEERING)) <= cfg->zone_entry_max_steering_rad &&
+           fabsf(sig(in, AERO_SIG_YAW_RATE)) <= cfg->zone_entry_max_yaw_rate_rps;
+}
+
+static bool zone_hold_conditions(const aero_config_t *cfg, const aero_inputs_t *in)
+{
+    return sig(in, AERO_SIG_SPEED) >= cfg->zone_exit_speed_mps &&
+           sig(in, AERO_SIG_THROTTLE) >= cfg->zone_exit_throttle;
+}
+
 static aero_target_t target_for_state(aero_state_t s)
 {
     switch (s) {
@@ -333,13 +396,36 @@ static decision_t decide_running(aero_supervisor_t *sup, const aero_inputs_t *in
             d.state = AERO_STATE_HIGH_DOWNFORCE;
             d.reason = stab;
         } else if (cur == AERO_STATE_REDUCED_DRAG) {
-            if (ld_hold_conditions(cfg, in)) {
-                d.reason = AERO_REASON_LD_ELIGIBLE;
+            /* Held with the thresholds of the gate that opened it. A zone ending
+             * does not close DRS (kr27-01ZONE-dec: no pre-close). */
+            bool hold = sup->out.ld_via_zone ? zone_hold_conditions(cfg, in) : ld_hold_conditions(cfg, in);
+            if (hold) {
+                d.reason = sup->out.ld_via_zone ? AERO_REASON_ZONE_ELIGIBLE : AERO_REASON_LD_ELIGIBLE;
             } else {
                 d.state = AERO_STATE_HIGH_DOWNFORCE;
                 d.reason = AERO_REASON_LD_CONDITIONS_LOST;
             }
+        } else if (sup->out.zone_status == (uint8_t)AERO_ZONE_ACTIVE) {
+            /* Zone mode with a trustworthy position: open only inside a zone. */
+            if (zone_entry_conditions(cfg, in)) {
+                if (!sup->zone_eligible_timing) {
+                    sup->zone_eligible_timing = true;
+                    sup->zone_eligible_since_ms = now_ms;
+                }
+                if (elapsed(now_ms, sup->zone_eligible_since_ms, cfg->zone_entry_debounce_ms)) {
+                    d.state = AERO_STATE_REDUCED_DRAG;
+                    d.reason = AERO_REASON_ZONE_ELIGIBLE;
+                    sup->out.ld_via_zone = true;
+                } else {
+                    d.state = AERO_STATE_HIGH_DOWNFORCE;
+                    d.reason = AERO_REASON_ZONE_DEBOUNCING;
+                }
+            } else {
+                d.state = AERO_STATE_HIGH_DOWNFORCE;
+                d.reason = in->zone.in_zone ? AERO_REASON_HDF_DEFAULT : AERO_REASON_HDF_OUTSIDE_ZONE;
+            }
         } else if (ld_entry_conditions(cfg, in)) {
+            /* Reactive thresholds: zone mode off, or the position fallback. */
             if (!sup->ld_eligible_timing) {
                 sup->ld_eligible_timing = true;
                 sup->ld_eligible_since_ms = now_ms;
@@ -347,6 +433,7 @@ static decision_t decide_running(aero_supervisor_t *sup, const aero_inputs_t *in
             if (elapsed(now_ms, sup->ld_eligible_since_ms, cfg->ld_entry_debounce_ms)) {
                 d.state = AERO_STATE_REDUCED_DRAG;
                 d.reason = AERO_REASON_LD_ELIGIBLE;
+                sup->out.ld_via_zone = false;
             } else {
                 d.state = AERO_STATE_HIGH_DOWNFORCE;
                 d.reason = AERO_REASON_LD_DEBOUNCING;
@@ -366,6 +453,12 @@ static decision_t decide_running(aero_supervisor_t *sup, const aero_inputs_t *in
     }
     if (d.reason != AERO_REASON_LD_DEBOUNCING) {
         sup->ld_eligible_timing = false;
+    }
+    if (d.reason != AERO_REASON_ZONE_DEBOUNCING) {
+        sup->zone_eligible_timing = false;
+    }
+    if (d.state != AERO_STATE_REDUCED_DRAG) {
+        sup->out.ld_via_zone = false;
     }
     return d;
 }
@@ -398,6 +491,8 @@ const aero_output_t *aero_tick(aero_supervisor_t *sup, const aero_inputs_t *in, 
             sig_inhibit |= AERO_INHIBIT_SIGNAL(i);
         }
     }
+
+    out->zone_status = (uint8_t)zone_status(cfg, &in->zone, now_ms);
 
     if (!sup->cfg_valid) {
         /* Refuse to leave POWER_ON_INIT without a complete configuration. */
@@ -600,6 +695,9 @@ const char *aero_reason_name(aero_reason_t r)
         "LD_ELIGIBLE",
         "LD_CONDITIONS_LOST",
         "HDF_DEFAULT",
+        "ZONE_DEBOUNCING",
+        "ZONE_ELIGIBLE",
+        "HDF_OUTSIDE_ZONE",
     };
     return ((unsigned)r < AERO_REASON_COUNT) ? names[r] : "?";
 }
@@ -610,6 +708,12 @@ const char *aero_pos_status_name(aero_pos_status_t p)
         "NOT_COMMANDED", "REQUESTED", "IN_MOTION", "CONFIRMED", "UNCONFIRMED", "UNKNOWN",
     };
     return ((unsigned)p < sizeof(names) / sizeof(names[0])) ? names[p] : "?";
+}
+
+const char *aero_zone_status_name(aero_zone_status_t z)
+{
+    static const char *const names[] = {"DISABLED", "ACTIVE", "FALLBACK_NO_POSITION", "FALLBACK_STALE"};
+    return ((unsigned)z < sizeof(names) / sizeof(names[0])) ? names[z] : "?";
 }
 
 const char *aero_ls_check_name(aero_ls_check_t c)

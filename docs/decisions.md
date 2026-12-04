@@ -3,64 +3,112 @@
 Records what has been decided, who decided it, and what is still open.
 Authority order follows `CLAUDE.md`: team/advisor decisions > COPoP chart > M2 EDS > proposals.
 
+## How records are named
+
+Records use the same format as the aero group's sims (for example `kr27-01LD-iter`), so a report can cite
+them directly: **`kr27-<NN><SUBJECT>-<kind>`**.
+
+- **`kr27`:** the car.
+- **`NN`:** the record's number within its subject (01, 02, …).
+- **`SUBJECT`:** what it is about.
+  - `ARCH`: architecture
+  - `STATE`: state machine
+  - `INH`: driver inhibit
+  - `ACT`: actuators and sensing
+  - `SIG`: vehicle signals
+  - `CFG`: configuration
+  - `TLM`: telemetry and pit wall
+  - `UI`: dashboard
+  - `AERO`: aero map
+  - `ZONE`: DRS zones
+  - `LAP`: lap-time sim
+  - `TRIG`: DRS trigger studies
+  - `HW`: hardware studies
+  - `SWITCH`: switching studies
+- **`kind`:**
+  - `dec`: a team decision
+  - `tbc`: placeholder behavior to be confirmed
+  - `iter`: a MATLAB study iteration
+
+Until 2026-12-04 these were numbered D1–D21 and P1–P23. The new IDs replace them everywhere (the old ones
+map one-to-one in the order of the tables below).
+
+### MATLAB study iterations
+
+| ID | Study folder (`results/drs_workbench/studies/`) | What it ran |
+|---|---|---|
+| kr27-01TRIG-iter | `2026-11-11_team2kg_round1` | DRS trigger settings, preliminary aero map (kr27-01AERO-dec), 2 kg |
+| kr27-01HW-iter | `2026-11-11_hardware` | mass × actuator time × drag cut |
+| kr27-02HW-iter | `2026-11-12_gap_70-80whp` | 70–80 whp gap study (instant actuator, power sweep, fixed wings) |
+| kr27-02TRIG-iter | `2026-11-29_aoa_round1` | DRS trigger settings, AoA aero map (kr27-02AERO-dec) |
+| kr27-03HW-iter | `2026-11-29_aoa_hardware` | mass × actuator time × drag cut, AoA map |
+| kr27-01SWITCH-iter | `2026-12-04_switching` | lap time vs switching quality; perfect-preview DRS zones benchmark |
+| kr27-01ZONE-iter | `2026-12-04_zones` | distance-based DRS zones (kr27-01ZONE-dec): zone map, corner-exit gates, position error |
+
+New studies are named with their ID, e.g. `aero.py matlab study zones --name kr27-02ZONE-iter`.
+
 ## Decided — 2026-10-28 (software lead, via Claude Code session)
 
-| # | Topic | Decision |
+| ID | Topic | Decision |
 |---|---|---|
-| D1 | Purpose | Preliminary placeholder software + state-switching simulation, to understand the implementation before the car. Not vehicle code yet. |
-| D2 | Architecture | ESP32 handles low-level control. ESP32 ↔ MoTeC M150 over CAN **in both directions**: reads vehicle data, publishes state/faults/positions for logging. |
-| D3 | Language | Supervisor core in **portable C99** (`core/`), with no ESP-IDF calls, no malloc and injected time. Python drives it for simulation through ctypes. |
-| D4 | State model | Code states mirror the **COPoP flowchart one-to-one** (8 states). |
-| D5 | Sim UI | Scripted scenarios + plots **and** a live local web dashboard. |
-| D6 | INHIBITED output | Block LD, **request HDF**, report confirmed / unconfirmed from the output sensors. |
-| D7 | Inhibit exit | Releasing the switch (or inputs recovering) → **WAIT_FOR_VALID_INPUTS**, never straight to HDF/LD. |
-| D8 | Driver switch model | Software digital input. Separately, a **sim-only actuator power-cut** toggle models a hard power kill. |
-| D9 | Fallback recovery | **Split by fault type.** CAN/input faults auto-recover after a stable window. Actuator/sensor/mechanical faults latch until a deliberate reset, and the reset only clears faults whose condition is gone. |
-| D10 | Missing CAN data | **One signal stale/invalid → INHIBITED. Whole bus silent → COMMANDED_FALLBACK** (recoverable). |
-| D11 | Actuator power cut | → **COMMANDED_FALLBACK**, latched. Position reported UNCONFIRMED/UNKNOWN; passive return to HDF is never assumed. |
-| D12 | Channels | 3 (FRONT_LEFT, FRONT_RIGHT, REAR_MAIN), configurable to 4. |
-| D14 | Limit switches | One end-of-travel switch at **each end** (HDF and LD) of every linkage set: FL, FR, rear. Each switch can be marked not installed in config. |
-| D15 | Position confirmation | `CONFIRMED` needs the output sensor in tolerance **AND** that end's switch pressed. A pressed switch alone never confirms (failed sensor → `UNKNOWN`). A switch/sensor mismatch that outlasts `limit_switches.debounce_ms` latches `LIMIT_SWITCH` with a per-channel cause (`BOTH_PRESSED`, `PRESSED_AWAY`, `NOT_PRESSED_AT_END`), cleared like other latched faults (D9). |
-| D16 | Live telemetry link (2026-11-05) | ESP32 → laptop uses one transport-agnostic framed message format. **USB serial first** (bench/pits), then **ESP32-S3 Wi-Fi (UDP)** for on-car runs; a dedicated radio may be added later without changing the laptop side. |
-| D17 | Live telemetry view (2026-11-05) | Live mode goes in **this repo's pit-wall dashboard**, alongside the DRS view. Sessions are recorded as CSV in the Apex Delta canonical format (`Lap sim/apex_delta/public/demo-real.csv` columns) so they still load in Apex Delta for MATLAB comparison. |
-| D18 | Pit wall + car data (2026-11-05) | Pit wall is a second tab in the dashboard, same styling. All car data lives in a local, gitignored `car_data/` folder that separates MoTeC-measured data from MATLAB-calculated data; the old `additional car data/` folder was merged in and deleted. Apex Delta (`Lap sim/apex_delta/`) is reference only; the DRS workbench (`Lap sim/drs_workbench/`) is the runnable MATLAB lap sim. |
-| D19 | Preliminary aero map + hardware targets (team, 2026-11-10) | **HD:** CL 4.01, CD 1.55, 48.5% front, A 1.102 m² (CL·A 4.419, CD·A 1.708 m²). **LD:** CL 2.54, CD 0.93, 64.8% front, A 1.0078 m² (CL·A 2.560, CD·A 0.937 m²). So LD cuts drag area 45.1% and downforce 42.1%; rear-axle downforce drops 60%, front 23%, and balance moves 16.3 points forward. **Actuator transition:** not yet determined; target ≈300 ms (F1-like), matching R.ACT.1. **Added mass:** 3 kg max, 2 kg preferred (R.SYS.1). Preliminary values from the aero group; the team believed they were in the earlier upload, but a 2026-11-10 search found only HD 4.01/1.55 (in 7 workbench presets, with different area, balance and LD). Confirmed 2026-11-11: front % is aero balance (share of total-car downforce on the front axle), and the reference area really changes between modes because the flaps move, so CL·A / CD·A per mode and the 45.1% drag-area cut stand. | `Lap sim/drs_workbench/configs/team-preliminary-2026-11-10*.json` |
-| D20 | Updated aero map from angle-of-attack sweeps (team, 2026-11-29) | **HDF:** CL 4.016, CD 1.577, 52% front, A 1.106 m² (CL·A 4.442, CD·A 1.744 m²). **LD (close estimate, not final):** CL 3.0, CD 1.0, 62% front, A 0.963 m² (CL·A 2.889, CD·A 0.963 m²). LD cuts drag area 44.8% and downforce 35.0%; balance moves 10 points forward. Supersedes D19's aero values (D19's actuator and mass targets still stand). First workbench runs: `results/drs_workbench/pitwall/aoa-sweep-2026-11-29_*`, replayable as `car_data/matlab_simulated/workbench_*_aoa-sweep-2026-11-29`. | Teammate's AoA sweep values, given 2026-11-29 |
-| D13 | Thresholds | Real config (`config/controls_thresholds.json`) is all TBD, and the core refuses to leave POWER_ON_INIT with it. Demo values live only in `config/simulation_example_only.json`. |
+| kr27-01ARCH-dec | Purpose | Preliminary placeholder software + state-switching simulation, to understand the implementation before the car. Not vehicle code yet. |
+| kr27-02ARCH-dec | Architecture | ESP32 handles low-level control. ESP32 ↔ MoTeC M150 over CAN **in both directions**: reads vehicle data, publishes state/faults/positions for logging. |
+| kr27-03ARCH-dec | Language | Supervisor core in **portable C99** (`core/`), with no ESP-IDF calls, no malloc and injected time. Python drives it for simulation through ctypes. |
+| kr27-01STATE-dec | State model | Code states mirror the **COPoP flowchart one-to-one** (8 states). |
+| kr27-01UI-dec | Sim UI | Scripted scenarios + plots **and** a live local web dashboard. |
+| kr27-02STATE-dec | INHIBITED output | Block LD, **request HDF**, report confirmed / unconfirmed from the output sensors. |
+| kr27-03STATE-dec | Inhibit exit | Releasing the switch (or inputs recovering) → **WAIT_FOR_VALID_INPUTS**, never straight to HDF/LD. |
+| kr27-01INH-dec | Driver switch model | Software digital input. Separately, a **sim-only actuator power-cut** toggle models a hard power kill. |
+| kr27-04STATE-dec | Fallback recovery | **Split by fault type.** CAN/input faults auto-recover after a stable window. Actuator/sensor/mechanical faults latch until a deliberate reset, and the reset only clears faults whose condition is gone. |
+| kr27-05STATE-dec | Missing CAN data | **One signal stale/invalid → INHIBITED. Whole bus silent → COMMANDED_FALLBACK** (recoverable). |
+| kr27-06STATE-dec | Actuator power cut | → **COMMANDED_FALLBACK**, latched. Position reported UNCONFIRMED/UNKNOWN; passive return to HDF is never assumed. |
+| kr27-01ACT-dec | Channels | 3 (FRONT_LEFT, FRONT_RIGHT, REAR_MAIN), configurable to 4. |
+| kr27-02ACT-dec | Limit switches | One end-of-travel switch at **each end** (HDF and LD) of every linkage set: FL, FR, rear. Each switch can be marked not installed in config. |
+| kr27-03ACT-dec | Position confirmation | `CONFIRMED` needs the output sensor in tolerance **AND** that end's switch pressed. A pressed switch alone never confirms (failed sensor → `UNKNOWN`). A switch/sensor mismatch that outlasts `limit_switches.debounce_ms` latches `LIMIT_SWITCH` with a per-channel cause (`BOTH_PRESSED`, `PRESSED_AWAY`, `NOT_PRESSED_AT_END`), cleared like other latched faults (kr27-04STATE-dec). |
+| kr27-01TLM-dec | Live telemetry link (2026-11-05) | ESP32 → laptop uses one transport-agnostic framed message format. **USB serial first** (bench/pits), then **ESP32-S3 Wi-Fi (UDP)** for on-car runs; a dedicated radio may be added later without changing the laptop side. |
+| kr27-02TLM-dec | Live telemetry view (2026-11-05) | Live mode goes in **this repo's pit-wall dashboard**, alongside the DRS view. Sessions are recorded as CSV in the Apex Delta canonical format (`Lap sim/apex_delta/public/demo-real.csv` columns) so they still load in Apex Delta for MATLAB comparison. |
+| kr27-03TLM-dec | Pit wall + car data (2026-11-05) | Pit wall is a second tab in the dashboard, same styling. All car data lives in a local, gitignored `car_data/` folder that separates MoTeC-measured data from MATLAB-calculated data; the old `additional car data/` folder was merged in and deleted. Apex Delta (`Lap sim/apex_delta/`) is reference only; the DRS workbench (`Lap sim/drs_workbench/`) is the runnable MATLAB lap sim. |
+| kr27-01AERO-dec | Preliminary aero map + hardware targets (team, 2026-11-10) | **HD:** CL 4.01, CD 1.55, 48.5% front, A 1.102 m² (CL·A 4.419, CD·A 1.708 m²). **LD:** CL 2.54, CD 0.93, 64.8% front, A 1.0078 m² (CL·A 2.560, CD·A 0.937 m²). So LD cuts drag area 45.1% and downforce 42.1%; rear-axle downforce drops 60%, front 23%, and balance moves 16.3 points forward. **Actuator transition:** not yet determined; target ≈300 ms (F1-like), matching R.ACT.1. **Added mass:** 3 kg max, 2 kg preferred (R.SYS.1). Preliminary values from the aero group; the team believed they were in the earlier upload, but a 2026-11-10 search found only HD 4.01/1.55 (in 7 workbench presets, with different area, balance and LD). Confirmed 2026-11-11: front % is aero balance (share of total-car downforce on the front axle), and the reference area really changes between modes because the flaps move, so CL·A / CD·A per mode and the 45.1% drag-area cut stand. | `Lap sim/drs_workbench/configs/team-preliminary-2026-11-10*.json` |
+| kr27-02AERO-dec | Updated aero map from angle-of-attack sweeps (team, 2026-11-29) | **HDF:** CL 4.016, CD 1.577, 52% front, A 1.106 m² (CL·A 4.442, CD·A 1.744 m²). **LD (close estimate, not final):** CL 3.0, CD 1.0, 62% front, A 0.963 m² (CL·A 2.889, CD·A 0.963 m²). LD cuts drag area 44.8% and downforce 35.0%; balance moves 10 points forward. Supersedes kr27-01AERO-dec's aero values (kr27-01AERO-dec's actuator and mass targets still stand). First workbench runs: `results/drs_workbench/pitwall/aoa-sweep-2026-11-29_*`, replayable as `car_data/matlab_simulated/workbench_*_aoa-sweep-2026-11-29`. | Teammate's AoA sweep values, given 2026-11-29 |
+| kr27-01ZONE-dec | DRS switching strategy (team, 2026-12-04) | **Distance/GPS DRS zones are the primary switching method**; the reactive thresholds sit behind them. Inside a mapped zone, DRS may open early on corner exit (zone gates: lateral g, throttle, a lower minimum speed, short debounce) instead of waiting for straight-line conditions. **No pre-closing:** a zone ending does not close DRS. Closing is on the defined braking threshold, plus the existing immediate stability/hold closes (lateral g, steering, yaw, throttle lift), never delayed. **Fallback** when position is invalid or no zone map is loaded: reactive thresholds with a long opening delay (study range 350–500 ms). Basis: `results/drs_workbench/studies/2026-12-04_switching` (lap-time-only settings start 53 openings per endurance lap with 31 cancelled; perfect-preview zones get about 3× the reactive switching gain at the same opening count). Numeric values stay simulation-only (kr27-01CFG-dec). Open: rear downforce drops about half in LD while balance moves 10 points forward, so the corner-exit lateral-g gate needs a deliberate, test-day-validated choice; brake sensing for the close trigger (only rear pressure is fitted, kr27-03SIG-tbc); position source and its CAN path (open decision 6); 2027 rules on automatic aero / GPS use. | User direction 2026-12-04 |
+| kr27-01CFG-dec | Thresholds | Real config (`config/controls_thresholds.json`) is all TBD, and the core refuses to leave POWER_ON_INIT with it. Demo values live only in `config/simulation_example_only.json`. |
 
 ## Placeholder behavior Claude chose — please confirm or change
 
 These were needed to make the simulation run. They are **not** team decisions yet.
 
-| # | Placeholder | Where |
+| ID | Placeholder | Where |
 |---|---|---|
-| P1 | WAIT_FOR_VALID_INPUTS and SERVICE command **nothing** (`target = NONE`, outputs not driven). After an inhibit release the wings are not actively held during WAIT. Should WAIT hold HDF instead? | `aero_core.c: target_for_state` |
-| P2 | Service mode has no motion commands at all (calibration moves TBD). Service can only be selected on the first tick after power-on. | `aero_core.c` |
-| P3 | Manual inhibit outranks latched faults (state shows INHIBITED; the latched fault reappears as FALLBACK on release). Actuator power loss outranks manual inhibit. | `decide_running` |
-| P4 | One channel failing (e.g. FRONT_LEFT comms) → fallback still commands the **healthy** channels to HDF. This can leave a left/right asymmetry. **Open decision #3 in CLAUDE.md.** | `test_one_front_channel_comms_loss_latches` |
-| P5 | The fault reset input source is unspecified (driver button? MoTeC display? power cycle?). | `aero_inputs_t.fault_reset_request` |
-| P6 | Motion monitoring checks "did the output sensor (and end switch) reach the command within `motion_timeout_ms`". Motor-vs-output disagreement and current/stall detection come in Phase 4. | `aero_tick` step 6 |
-| P7 | Only 6 vehicle signals (speed, throttle, brake, steering, yaw rate, lateral accel). Wheel speeds and the cross-checks between them aren't modeled yet. | `aero_signal_id_t` |
-| P9 | Limit switches are read on supervisor GPIO, so they still read with actuator branch power or comms lost. If they end up wired through the actuator controller instead, they go stale with comms. | `sim.py` step |
-| P10 | The HDF / LD command positions are taken to be the switch locations (ends of travel). If HDF/LD are set short of the hard stops, the switches would need their own calibrated positions. | `check_limit_switches` |
-| P11 | Switch polarity (NO vs NC) and broken-wire behavior are the adapter's job; the core only sees "pressed". NC wiring is worth considering: a cut wire then reads "pressed" everywhere and is caught as `PRESSED_AWAY` / `BOTH_PRESSED`. | `aero_channel_feedback_t` |
-| P12 | A dead switch at the target end also latches `MOTION_TIMEOUT` once `motion_timeout_ms` expires, because the channel can never confirm. `LIMIT_SWITCH` fires first (debounce is shorter) and names the cause. | `aero_tick` step 6 |
-| P13 | Pit-wall alarm thresholds (coolant, oil/fuel pressure, lambda, battery) are TBD in the real config. The sim config has synthetic values picked so the 2026-07-13 log runs clean. Oil/fuel/lambda/battery alarms only apply above a minimum rpm. | `config/*.json: pitwall_alarms` |
-| P14 | The car has no steering or yaw sensor, so the mock ESP32 **estimates** both from lateral g and speed (bicycle model, 1.5748 m wheelbase, 4.62:1) to feed the supervisor. Shown as "estimate" everywhere. The real car needs sensors, or a team decision on whether the supervisor can run without them. | `mock_esp32.estimate_steering_yaw` |
-| P15 | The supervisor's single brake input is fed **rear** brake pressure (front is not measured). | `mock_esp32._run_supervisor` |
-| P16 | ECU oil/fuel pressure warning flags decode identically and stay on at normal pressures, so the pit wall shows them as info only, never as alarms, until the M1 General layout is confirmed. | `channels.py: motec_suspect` |
-| P17 | Telemetry frame v1 (binary, CRC-16, COBS on serial, 50/10/2 Hz groups, float32 values incl. GPS) and default links (921600 baud, UDP 5005). | `docs/telemetry_protocol.md` |
-| P18 | Pit-wall **DRS opening speed slider** (15–120 km/h, mock ESP32 only) changes the running supervisor through `aero_update_config()`; exit speed follows with the configured hysteresis gap (3 m/s). Test value only. A real board would need a command channel for this, which doesn't exist yet. | `PitWallService.control: ld_entry_kmh` |
-| P20 | Pit-wall **lap-time sim**: the throttle / brake / steering boxes set the workbench's LD *entry* gates (steering = road-wheel angle, as the workbench uses); every related exit and immediate-HD threshold moves by the same amount, keeping the team config's gaps (speed exit −10 km/h, throttle exit/abort −10 %, brake abort +2 %, steering exit +0.8° / abort +1°). Lateral-g gates, dwells and a 0.3 s flap transition are fixed. These boxes drive the lap sims only, **not** the replay's C supervisor (its brake is in bar and steering in rad). The Python model's grip/power are tuned to the workbench's locked-HD laps and are not measured. | `sim/active_aero_sim/lapsim.py`, `lapsim_matlab.py` |
-| P19 | **MATLAB sim** pit-wall source: lap-sim values are used as-is (throttle = the solver's TPS demand, steering wheel = road-wheel angle × 4.62). Sensors the lap sim doesn't model use synthetic models: tire temperature from per-corner sliding power (lap average ≈ 75 °C) and pressure from temperature (10.4 psi cold at 25 °C); brakes 2000 kPa at 100% of the lap's brake proxy with the front/rear split from tire Fx; engine temps/pressures/lambda/battery from rpm and throttle; GPS from track x/y around a placeholder origin. All arbitrary, all tagged *synthetic*. | `sim/pitwall/matlab_source.py` |
-| P20 | Pit-wall **satellite map** (2026-11-05): Esri World Imagery tiles through a server proxy (`/api/tiles/z/x/y`) with an on-disk cache in `results/map_tiles/`, so it works offline after one online viewing. The credit line is drawn on the map. USGS imagery (public domain) was checked first but only goes to zoom 16, which is too coarse for a parking lot. Hidden when GPS is synthetic. Display aid only; nothing reads it. | `sim/pitwall/map_tiles.py` |
-| P8 | A recovered latched fault still waits `fault_recovery_stable_ms`, then goes through WAIT (`inputs_stable_ms`) before HDF. | `decide_running` |
+| kr27-01STATE-tbc | WAIT_FOR_VALID_INPUTS and SERVICE command **nothing** (`target = NONE`, outputs not driven). After an inhibit release the wings are not actively held during WAIT. Should WAIT hold HDF instead? | `aero_core.c: target_for_state` |
+| kr27-02STATE-tbc | Service mode has no motion commands at all (calibration moves TBD). Service can only be selected on the first tick after power-on. | `aero_core.c` |
+| kr27-03STATE-tbc | Manual inhibit outranks latched faults (state shows INHIBITED; the latched fault reappears as FALLBACK on release). Actuator power loss outranks manual inhibit. | `decide_running` |
+| kr27-01ACT-tbc | One channel failing (e.g. FRONT_LEFT comms) → fallback still commands the **healthy** channels to HDF. This can leave a left/right asymmetry. **Open decision #3 in CLAUDE.md.** | `test_one_front_channel_comms_loss_latches` |
+| kr27-04STATE-tbc | The fault reset input source is unspecified (driver button? MoTeC display? power cycle?). | `aero_inputs_t.fault_reset_request` |
+| kr27-02ACT-tbc | Motion monitoring checks "did the output sensor (and end switch) reach the command within `motion_timeout_ms`". Motor-vs-output disagreement and current/stall detection come in Phase 4. | `aero_tick` step 6 |
+| kr27-01SIG-tbc | Only 6 vehicle signals (speed, throttle, brake, steering, yaw rate, lateral accel). Wheel speeds and the cross-checks between them aren't modeled yet. | `aero_signal_id_t` |
+| kr27-03ACT-tbc | Limit switches are read on supervisor GPIO, so they still read with actuator branch power or comms lost. If they end up wired through the actuator controller instead, they go stale with comms. | `sim.py` step |
+| kr27-04ACT-tbc | The HDF / LD command positions are taken to be the switch locations (ends of travel). If HDF/LD are set short of the hard stops, the switches would need their own calibrated positions. | `check_limit_switches` |
+| kr27-05ACT-tbc | Switch polarity (NO vs NC) and broken-wire behavior are the adapter's job; the core only sees "pressed". NC wiring is worth considering: a cut wire then reads "pressed" everywhere and is caught as `PRESSED_AWAY` / `BOTH_PRESSED`. | `aero_channel_feedback_t` |
+| kr27-06ACT-tbc | A dead switch at the target end also latches `MOTION_TIMEOUT` once `motion_timeout_ms` expires, because the channel can never confirm. `LIMIT_SWITCH` fires first (debounce is shorter) and names the cause. | `aero_tick` step 6 |
+| kr27-01TLM-tbc | Pit-wall alarm thresholds (coolant, oil/fuel pressure, lambda, battery) are TBD in the real config. The sim config has synthetic values picked so the 2026-07-13 log runs clean. Oil/fuel/lambda/battery alarms only apply above a minimum rpm. | `config/*.json: pitwall_alarms` |
+| kr27-02SIG-tbc | The car has no steering or yaw sensor, so the mock ESP32 **estimates** both from lateral g and speed (bicycle model, 1.5748 m wheelbase, 4.62:1) to feed the supervisor. Shown as "estimate" everywhere. The real car needs sensors, or a team decision on whether the supervisor can run without them. | `mock_esp32.estimate_steering_yaw` |
+| kr27-03SIG-tbc | The supervisor's single brake input is fed **rear** brake pressure (front is not measured). | `mock_esp32._run_supervisor` |
+| kr27-02TLM-tbc | ECU oil/fuel pressure warning flags decode identically and stay on at normal pressures, so the pit wall shows them as info only, never as alarms, until the M1 General layout is confirmed. | `channels.py: motec_suspect` |
+| kr27-03TLM-tbc | Telemetry frame v1 (binary, CRC-16, COBS on serial, 50/10/2 Hz groups, float32 values incl. GPS) and default links (921600 baud, UDP 5005). | `docs/telemetry_protocol.md` |
+| kr27-04TLM-tbc | Pit-wall **DRS opening speed slider** (15–120 km/h, mock ESP32 only) changes the running supervisor through `aero_update_config()`; exit speed follows with the configured hysteresis gap (3 m/s). Test value only. A real board would need a command channel for this, which doesn't exist yet. | `PitWallService.control: ld_entry_kmh` |
+| kr27-01LAP-tbc | Pit-wall **lap-time sim**: the throttle / brake / steering boxes set the workbench's LD *entry* gates (steering = road-wheel angle, as the workbench uses); every related exit and immediate-HD threshold moves by the same amount, keeping the team config's gaps (speed exit −10 km/h, throttle exit/abort −10 %, brake abort +2 %, steering exit +0.8° / abort +1°). Lateral-g gates, dwells and a 0.3 s flap transition are fixed. These boxes drive the lap sims only, **not** the replay's C supervisor (its brake is in bar and steering in rad). The Python model's grip/power are tuned to the workbench's locked-HD laps and are not measured. | `sim/active_aero_sim/lapsim.py`, `lapsim_matlab.py` |
+| kr27-05TLM-tbc | **MATLAB sim** pit-wall source: lap-sim values are used as-is (throttle = the solver's TPS demand, steering wheel = road-wheel angle × 4.62). Sensors the lap sim doesn't model use synthetic models: tire temperature from per-corner sliding power (lap average ≈ 75 °C) and pressure from temperature (10.4 psi cold at 25 °C); brakes 2000 kPa at 100% of the lap's brake proxy with the front/rear split from tire Fx; engine temps/pressures/lambda/battery from rpm and throttle; GPS from track x/y around a placeholder origin. All arbitrary, all tagged *synthetic*. | `sim/pitwall/matlab_source.py` |
+| kr27-06TLM-tbc | Pit-wall **satellite map** (2026-11-05): Esri World Imagery tiles through a server proxy (`/api/tiles/z/x/y`) with an on-disk cache in `results/map_tiles/`, so it works offline after one online viewing. The credit line is drawn on the map. USGS imagery (public domain) was checked first but only goes to zoom 16, which is too coarse for a parking lot. Hidden when GPS is synthetic. Display aid only; nothing reads it. | `sim/pitwall/map_tiles.py` |
+| kr27-01ZONE-tbc | **DRS zones in the core (kr27-01ZONE-dec):** losing the position while DRS is open does **not** close it; the LD period keeps the zone hold thresholds (speed/throttle) and still closes on braking or any stability limit. Without a position, no new zone opening; the reactive fallback applies. A stale estimate is trusted until `zones.input_timeout_ms`. The zone gates must sit inside the `hdf_*` stability limits (the core refuses the config otherwise). | `aero_core.c: decide_running, zone_status` |
+| kr27-02ZONE-tbc | Sim config (synthetic): reactive fallback opening delay raised 150 → **400 ms** to match kr27-01ZONE-dec's long delay; zone gates 12 m/s, throttle 0.6, 3.5 m/s², 0.08 rad, 0.20 rad/s, 50 ms. The DRS simulator's **autocross lap mode** runs on zones built from its own synthetic lap (full-throttle stretches ≥ 1 s); manual drive has no position, so it shows the reactive fallback. | `config/simulation_example_only.json`, `zones.zones_from_synthetic_lap` |
+| kr27-03ZONE-tbc | Zone map rule (sim/tooling and the MATLAB zones study): power-on stretches from corner exit to the next brake application on a reference lap, kept when ≥ N s. The team may prefer zones drawn from the course map by hand. Maps are JSON (`config/drs_zones/`). | `sim/active_aero_sim/zones.py` |
+| kr27-05STATE-tbc | A recovered latched fault still waits `fault_recovery_stable_ms`, then goes through WAIT (`inputs_stable_ms`) before HDF. | `decide_running` |
 
 ## Conflicts found in the DRS workbench handoff (2026-11-05), need a team decision
 
 - The workbench (`Lap sim/drs_workbench/engine/AVD_ActiveAero.m`) moves the wings back to HD at 180 °/s **with no power**. This
-  conflicts with D11 and CLAUDE.md: passive return must not be assumed until demonstrated.
-- ~~Aero maps disagree~~ — superseded by D19 (team preliminary map). Older maps for reference: workbench presets HD 4.1/1.55 + LD 1.5/0.7; KR26 CFD brief 2.91/1.31 (fixed aero, earlier car); vehicle workbook DRS multipliers 0.8/0.85 (placeholders). D19's 45% drag-area cut is below the M2 60% target (R.AER.1).
+  conflicts with kr27-06STATE-dec and CLAUDE.md: passive return must not be assumed until demonstrated.
+- ~~Aero maps disagree~~ — superseded by kr27-01AERO-dec (team preliminary map). Older maps for reference: workbench presets HD 4.1/1.55 + LD 1.5/0.7; KR26 CFD brief 2.91/1.31 (fixed aero, earlier car); vehicle workbook DRS multipliers 0.8/0.85 (placeholders). kr27-01AERO-dec's 45% drag-area cut is below the M2 60% target (R.AER.1).
 - Workbench thresholds (LD entry 60 km/h, steering in degrees, brake in %) differ in units and values from the
   supervisor's sim config (LD entry 20 m/s = 72 km/h, steering rad, brake bar). With the sim config, the real
   2026-07-13 Lot D lap never qualifies for LD: the car is above 72 km/h for only 0.4 s, mostly while cornering.

@@ -78,11 +78,11 @@ class Controller:
     ax_abort_g: float = -0.15
     enter_dwell_s: float = 0.025
     exit_dwell_s: float = 0.05
-    transition_s: float = 0.3    # D19: actuator target ~300 ms (R.ACT.1), not demonstrated
+    transition_s: float = 0.3    # kr27-01AERO-dec: actuator target ~300 ms (R.ACT.1), not demonstrated
 
 
-# D20 team aero map from angle-of-attack sweeps (2026-11-29); LD is a close estimate for now.
-# LD keeps its own reference area. (Earlier D19 map: HD 4.01/1.55/48.5%/1.102, LD 2.54/0.93/64.8%/1.0078.)
+# kr27-02AERO-dec team aero map from angle-of-attack sweeps (2026-11-29); LD is a close estimate for now.
+# LD keeps its own reference area. (Earlier kr27-01AERO-dec map: HD 4.01/1.55/48.5%/1.102, LD 2.54/0.93/64.8%/1.0078.)
 DEFAULT_HD = AeroMode(cl=4.016, cd=1.577, front_pct=52.0, area_m2=1.106)
 DEFAULT_LD = AeroMode(cl=3.0, cd=1.0, front_pct=62.0, area_m2=0.963)
 

@@ -48,7 +48,7 @@ def ui_json(variant: str) -> dict:
             "UCF Knights Racing KR27 Formula SAE car, closed-wing (high-downforce) configuration, "
             f"{whp:g} wheel hp. {K.VARIANTS[variant]['note']}<br><br>"
             "Driver-training model built from the team's lap-sim inputs (mass, geometry, springs, "
-            "dampers, D19 aero map, LC0 tire fit, gearing, brake hydraulics). Placeholder 3D model "
+            "dampers, kr27-01AERO-dec aero map, LC0 tire fit, gearing, brake hydraulics). Placeholder 3D model "
             "until the CAD export arrives. Not validated against the real car."
         ),
         "tags": ["#Formula SAE", "rwd", "race", "singleseater", "semiautomatic", "UCF", "KR27"],

@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define AERO_CORE_VERSION 2u
+#define AERO_CORE_VERSION 3u /* 3: distance/GPS DRS zones (decision kr27-01ZONE-dec) */
 #define AERO_MAX_CHANNELS 4u
 #define AERO_TBD_MS UINT32_MAX /* unset timing parameter */
 /* Unset float parameters are NaN; see aero_config_init_tbd(). */
@@ -73,6 +73,10 @@ typedef enum {
     AERO_REASON_LD_ELIGIBLE,
     AERO_REASON_LD_CONDITIONS_LOST,
     AERO_REASON_HDF_DEFAULT,
+    /* DRS zones (kr27-01ZONE-dec). Appended so earlier reason numbers stay the same in logs and telemetry. */
+    AERO_REASON_ZONE_DEBOUNCING,  /* inside a DRS zone, zone gates hold, confirming */
+    AERO_REASON_ZONE_ELIGIBLE,    /* LD opened inside a DRS zone */
+    AERO_REASON_HDF_OUTSIDE_ZONE, /* zone mode active, not inside a DRS zone */
     AERO_REASON_COUNT
 } aero_reason_t;
 
@@ -101,6 +105,29 @@ typedef struct {
     bool received;         /* false = never received (NOT the same as 0.0) */
     bool source_valid;     /* sender's own validity flag */
 } aero_signal_sample_t;
+
+/* ------------------------------------------------------------ DRS zones */
+/*
+ * Distance / GPS DRS zones (decision kr27-01ZONE-dec). The track position estimate and the
+ * zone map live OUTSIDE the core (position estimator on the MCU, map from the
+ * course layout or a logged lap); the core only receives "inside a zone or not"
+ * plus whether the position is trustworthy. A zone only PERMITS opening; it
+ * never forces LD and never closes it (no pre-close). Closing stays with the
+ * braking / stability thresholds and the hold conditions.
+ */
+typedef struct {
+    bool received;        /* false = never received */
+    bool position_valid;  /* estimator's own validity (GPS fix, distance sync) */
+    bool in_zone;         /* current position inside a DRS zone */
+    uint32_t timestamp_ms;/* time of this estimate, same monotonic clock as tick */
+} aero_zone_input_t;
+
+typedef enum {
+    AERO_ZONE_DISABLED = 0,       /* zone mode off in the config: reactive thresholds only */
+    AERO_ZONE_ACTIVE,             /* valid, fresh position: DRS opens only inside zones */
+    AERO_ZONE_FALLBACK_NO_POSITION,/* never received or estimator says invalid: reactive fallback */
+    AERO_ZONE_FALLBACK_STALE      /* estimate older than zone_input_timeout_ms: reactive fallback */
+} aero_zone_status_t;
 
 /* -------------------------------------------------------------- channels */
 typedef enum {
@@ -205,6 +232,25 @@ typedef struct {
     uint32_t ls_debounce_ms;
 
     bool variable_aero_enabled;       /* must stay false until approved */
+
+    /* DRS zones (kr27-01ZONE-dec). With zone_mode_enabled and a valid, fresh position, DRS
+     * may open only inside a zone, when the zone gates hold for
+     * zone_entry_debounce_ms. The zone gates can open earlier on corner exit
+     * than the reactive gates (lower speed, some lateral g) but must sit
+     * inside the HDF stability limits. An LD period opened in a zone is held
+     * with the zone exit thresholds. Without a valid position the supervisor
+     * falls back to the reactive ld_entry_* gates and ld_entry_debounce_ms
+     * (the long delay). All TBD until the team approves values. */
+    bool zone_mode_enabled;
+    uint32_t zone_input_timeout_ms;
+    float zone_entry_speed_mps;
+    float zone_exit_speed_mps;
+    float zone_entry_throttle;
+    float zone_exit_throttle;
+    float zone_entry_max_lat_accel_mps2;
+    float zone_entry_max_steering_rad;
+    float zone_entry_max_yaw_rate_rps;
+    uint32_t zone_entry_debounce_ms;
 } aero_config_t;
 
 /* --------------------------------------------------------------- inputs */
@@ -220,6 +266,7 @@ typedef struct {
     bool fault_reset_request;         /* deliberate reset of latched faults */
 
     aero_channel_feedback_t channel[AERO_MAX_CHANNELS];
+    aero_zone_input_t zone;           /* DRS zone estimate (kr27-01ZONE-dec) */
 } aero_inputs_t;
 
 /* --------------------------------------------------------------- outputs */
@@ -241,6 +288,8 @@ typedef struct {
     uint8_t signal_status[AERO_SIG_COUNT]; /* aero_signal_status_t */
     uint32_t transition_count;
     uint32_t state_entered_ms;
+    uint8_t zone_status;              /* aero_zone_status_t */
+    bool ld_via_zone;                 /* current LD period was opened inside a DRS zone */
 } aero_output_t;
 
 /* ----------------------------------------------------------- supervisor */
@@ -260,6 +309,9 @@ typedef struct {
 
     aero_target_t last_target;
     uint32_t command_change_ms;
+
+    uint32_t zone_eligible_since_ms;
+    bool zone_eligible_timing;
 } aero_supervisor_t;
 
 /* ------------------------------------------------------------------ API */
@@ -277,6 +329,7 @@ const char *aero_state_name(aero_state_t s);
 const char *aero_reason_name(aero_reason_t r);
 const char *aero_pos_status_name(aero_pos_status_t p);
 const char *aero_ls_check_name(aero_ls_check_t c);
+const char *aero_zone_status_name(aero_zone_status_t z);
 
 /* Struct sizes, so host-side bindings can verify their layout matches. */
 size_t aero_sizeof_config(void);

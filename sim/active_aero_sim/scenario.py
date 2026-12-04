@@ -30,6 +30,7 @@ from .core import SIGNALS
 from .invariants import check as check_invariants
 from .sim import Sim
 from .track import build_lap
+from .zones import ZoneMap, zones_from_synthetic_lap
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
@@ -62,6 +63,9 @@ def _interp(keyframes: list[dict], signal: str, t: int) -> float | None:
 
 def _reset_injections(sim: Sim) -> None:
     sim.manual_inhibit = False
+    sim.position_lost = False
+    sim.position_stale = False
+    sim.position_bias_m = 0.0
     sim.actuator_power = True
     sim.can_silent = False
     sim.controller_dead = False
@@ -77,6 +81,12 @@ def _apply(sim: Sim, ev: dict) -> None:
     kind = ev["type"]
     if kind == "manual_inhibit":
         sim.manual_inhibit = True
+    elif kind == "position_lost":
+        sim.position_lost = True
+    elif kind == "position_stale":
+        sim.position_stale = True
+    elif kind == "position_bias":
+        sim.position_bias_m = float(ev["value"])
     elif kind == "power_cut":
         sim.actuator_power = False
     elif kind == "can_silence":
@@ -121,11 +131,24 @@ def run(sc: dict) -> tuple[Sim, dict]:
     events = sc.get("events", [])
     lap = build_lap() if sc.get("profile") == "autocross" else None
     lap_start = int(sc.get("profile_start_ms", 0))
+    # DRS zones (kr27-01ZONE-dec): "zones": "synthetic" (built from the autocross lap) or {"zones_m": [[a, b], ...]}.
+    # Position comes from the lap profile, or from "position_m" keyframes.
+    zc = sc.get("zones")
+    if zc == "synthetic" and lap is not None:
+        sim.zone_map = zones_from_synthetic_lap(lap)
+    elif isinstance(zc, dict):
+        sim.zone_map = ZoneMap.from_dict(zc)
 
     for _ in range(int(sc["duration_ms"]) // tick):
         t = sim.now + tick
         if lap is not None:
-            sim.vehicle.update(lap.signals_at(max(0, t - lap_start) / 1000.0))
+            lap_t = max(0, t - lap_start) / 1000.0
+            sim.vehicle.update(lap.signals_at(lap_t))
+            if sim.zone_map is not None:
+                sim.position_m = lap.s[lap.index_at(lap_t)]
+        pos = _interp(keyframes, "position_m", t)
+        if pos is not None:
+            sim.position_m = float(pos)
         for name in SIGNALS:
             v = _interp(keyframes, name, t)
             if v is not None:

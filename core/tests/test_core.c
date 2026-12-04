@@ -139,6 +139,65 @@ int main(void)
         CHECK(sup.cfg.ld_exit_speed_mps == 12.0f);
     }
 
+    /* DRS zones (kr27-01ZONE-dec): opens on corner exit only inside a zone; a zone ending does not close it;
+     * braking closes it at once; no position -> reactive fallback. */
+    synthetic_config(&cfg);
+    cfg.zone_mode_enabled = true;
+    CHECK(!aero_config_is_complete(&cfg)); /* zone values still TBD */
+    cfg.zone_input_timeout_ms = 100;
+    cfg.zone_entry_debounce_ms = 20;
+    cfg.zone_entry_speed_mps = 12.0f;
+    cfg.zone_exit_speed_mps = 9.0f;
+    cfg.zone_entry_throttle = 0.6f;
+    cfg.zone_exit_throttle = 0.4f;
+    cfg.zone_entry_max_lat_accel_mps2 = 2.5f;
+    cfg.zone_entry_max_steering_rad = 0.08f;
+    cfg.zone_entry_max_yaw_rate_rps = 0.15f;
+    CHECK(aero_config_is_complete(&cfg));
+    cfg.zone_entry_max_lat_accel_mps2 = 4.0f; /* above hdf_lat_accel: would open into a close */
+    CHECK(!aero_config_is_complete(&cfg));
+    cfg.zone_entry_max_lat_accel_mps2 = 2.5f;
+    aero_init(&sup, &cfg, 0);
+    in.channel[AERO_CH_REAR_MAIN].limit_hdf_pressed = true;
+    in.zone.received = true;
+    in.zone.position_valid = true;
+    in.zone.in_zone = false;
+    for (t = 5; t <= 100; t += 5) {
+        in.zone.timestamp_ms = t;
+        set_inputs(&in, t, 30.0f, 1.0f, 0.0f); /* straight-line, but outside every zone */
+        out = aero_tick(&sup, &in, t);
+    }
+    CHECK(out->state == AERO_STATE_HIGH_DOWNFORCE);
+    CHECK(out->reason == AERO_REASON_HDF_OUTSIDE_ZONE);
+    CHECK(out->zone_status == AERO_ZONE_ACTIVE);
+    in.zone.in_zone = true;
+    for (; t <= 200; t += 5) {
+        in.zone.timestamp_ms = t;
+        set_inputs(&in, t, 14.0f, 0.7f, 0.0f); /* corner exit: below the reactive 20 m/s gate */
+        out = aero_tick(&sup, &in, t);
+    }
+    CHECK(out->state == AERO_STATE_REDUCED_DRAG);
+    CHECK(out->reason == AERO_REASON_ZONE_ELIGIBLE);
+    CHECK(out->ld_via_zone);
+    in.zone.in_zone = false; /* zone ended: no pre-close */
+    for (; t <= 260; t += 5) {
+        in.zone.timestamp_ms = t;
+        set_inputs(&in, t, 14.0f, 0.7f, 0.0f);
+        out = aero_tick(&sup, &in, t);
+    }
+    CHECK(out->state == AERO_STATE_REDUCED_DRAG);
+    in.zone.timestamp_ms = t;
+    set_inputs(&in, t, 14.0f, 0.0f, 10.0f); /* brakes */
+    out = aero_tick(&sup, &in, t);
+    CHECK(out->state == AERO_STATE_HIGH_DOWNFORCE);
+    CHECK(out->reason == AERO_REASON_STABILITY_BRAKING);
+    CHECK(!out->ld_via_zone);
+    in.zone.position_valid = false;
+    in.zone.timestamp_ms = t + 5;
+    set_inputs(&in, t + 5, 14.0f, 0.7f, 0.0f);
+    out = aero_tick(&sup, &in, t + 5);
+    CHECK(out->zone_status == AERO_ZONE_FALLBACK_NO_POSITION);
+
     printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);
     return failures ? 1 : 0;
 }

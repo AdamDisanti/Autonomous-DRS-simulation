@@ -1,31 +1,23 @@
-/* Actuators tab (see actuators.js). Uses the colour tokens defined in index.html. */
+/* Aero elements tab (see actuators.js; the drawings themselves are styled in aeroviz.css). */
 #viewAct { grid-template-columns: minmax(0, 1fr); }  /* main's 12-column grid is for the other tabs */
 #viewAct[hidden] { display: none; }
 #viewAct .muted { color: var(--muted); }
-#viewAct .bad { color: var(--bad); }
-.act-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.act-state { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; min-width: 0; }
+#viewAct .bad { color: var(--bad); font-style: normal; }
+.act-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.act-src { display: flex; align-items: center; gap: 12px; flex: 1 1 360px; min-width: 0; flex-wrap: wrap; }
+.act-state { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .act-state .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
-.act-presets { display: flex; flex-wrap: wrap; gap: 4px; }
-.act-presets button.mini, .act-faults button.mini { margin-left: 0; }
-.act-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
-.act-svg { width: 100%; height: auto; max-height: 300px; display: block; }
-.act-arc { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 4; }
-.act-lbl { fill: var(--muted); font-size: 11px; }
-.act-ls { fill: none; stroke: var(--sw); stroke-width: 2; }
-.act-ls.on { fill: var(--sw); }
-.act-ls.bad { stroke: var(--bad); stroke-width: 3; }
-.act-foil { fill: rgba(63,182,224,.25); stroke: var(--teal); stroke-width: 1.5; }
-.act-ghost { fill: none; stroke: var(--cmd); stroke-width: 1.2; stroke-dasharray: 5 4; opacity: .8; }
-.act-link { stroke: #b8c4d2; stroke-width: 4; stroke-linecap: round; }
-.act-coupler { stroke: var(--warn); stroke-width: 3; }
-.act-crank { stroke: var(--ch2); }
-.act-motor { fill: var(--panel2); stroke: var(--ch2); stroke-width: 2; }
-.act-pin { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
-.act-ground { stroke: var(--muted); stroke-width: 1.5; fill: none; }
-.act-readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; margin: 8px 0; }
-.act-readout div { display: flex; flex-direction: column; min-width: 0; }
-.act-readout span { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; }
-.act-readout b { font-variant-numeric: tabular-nums; }
-.act-faults { display: flex; flex-wrap: wrap; gap: 4px; }
+.act-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.act-btns button.mini, .act-faults button.mini { margin-left: 0; font-size: 11px; padding: 3px 9px; }
+.act-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }
+.act-grid .av-svg { max-height: 420px; }
+.act-info { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 10px; margin-top: 8px; font-size: 11.5px; }
+.act-info:empty { display: none; }
+.act-info div { display: flex; flex-direction: column; min-width: 0; }
+.act-info span { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.act-info b { font-variant-numeric: tabular-nums; }
+.act-faults { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.act-sim h2 { margin-bottom: 8px; }
+.act-sim { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.act-sim h2 { flex-basis: 100%; }
 .act-note { margin: 0; font-size: 12px; }

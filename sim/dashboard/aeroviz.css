@@ -1,0 +1,50 @@
+/* Aero element linkage panels (aeroviz.js). Uses the colour tokens defined in index.html. */
+.av-panel { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; }
+.av-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.av-head b { font-size: 13px; }
+.av-head span { color: var(--muted); font-size: 11px; flex: 1; min-width: 0; }
+.av-pill { font-style: normal; font-size: 10.5px; font-weight: 700; color: #04121a; border-radius: 99px; padding: 1px 8px; background: transparent; }
+.av-pill:empty { display: none; }
+.av-pill.hand { background: var(--sw); }
+.av-svg { width: 100%; height: auto; display: block; margin-top: 4px; flex: 1 1 auto; min-height: 0; touch-action: none; user-select: none; }
+.av-outline { fill: rgba(255,255,255,.015); stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.av-fixed { fill: #c9d3de; fill-opacity: .14; stroke: #8b98a9; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.av-travel { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; opacity: .55; vector-effect: non-scaling-stroke; }
+.av-flap { fill: var(--bad); fill-opacity: .78; stroke: #ffb3ad; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.av-flap.driver { fill: var(--warn); stroke: #ffe1a3; }
+.av-rocker { fill: rgba(63,182,224,.12); stroke: var(--teal); stroke-width: 1.2; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.av-horn { stroke: #c9d3de; stroke-width: 1.4; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.av-horn.crank { stroke: var(--warn); stroke-width: 3; stroke-dasharray: none; }
+.av-coupler { stroke: var(--teal); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.av-pivot { fill: var(--bg); stroke: var(--ink); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.av-pin { fill: var(--bg); stroke: var(--teal); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.av-servo { fill: rgba(255,90,79,.12); stroke: var(--bad); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.av-motor { fill: rgba(255,90,79,.12); stroke: var(--bad); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.av-ghost polygon { fill: none; stroke: var(--cmd); stroke-width: 1.4; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.av-dragpath { fill: none; stroke: var(--sw); stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.av-lbl { fill: var(--ink); font-size: 11px; font-weight: 700; pointer-events: none; }
+.av-lbl.dim { fill: var(--muted); font-weight: 600; }
+.av-lbl.servo { fill: var(--bad); font-weight: 600; font-size: 10px; }
+.av-lbl.fixed { fill: var(--muted); font-weight: 500; text-anchor: middle; font-size: 10px; }
+.compact .av-lbl { font-size: 13px; }
+/* by hand: moving parts are grab handles */
+.av-panel.hand .av-live [data-body] { cursor: grab; }
+.av-hit { stroke: transparent; stroke-width: 14; vector-effect: non-scaling-stroke; pointer-events: none; }
+.av-panel.hand .av-hit { pointer-events: stroke; }
+.av-live .av-horn, .av-live .av-coupler { pointer-events: none; }
+.av-panel.dragging, .av-panel.dragging * { cursor: grabbing !important; }
+.av-panel.hand .av-live .av-flap:hover { fill-opacity: 1; stroke: #fff; }
+.av-readout { margin-top: 6px; font-size: 11.5px; }
+.av-travelbar { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10.5px; }
+.av-travelbar .bar { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.av-travelbar .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--s-hdf), var(--s-ld)); }
+.av-travelbar .bar b { position: absolute; top: -5px; width: 0; height: 0; margin-left: -4px; border: 4px solid transparent; border-top: 5px solid var(--cmd); }
+.av-travelbar em { font-style: normal; color: var(--ink); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.av-angles { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 4px 8px; margin-top: 6px; }
+.av-angles div { display: flex; flex-direction: column; min-width: 0; }
+.av-angles span { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.av-angles b { font-variant-numeric: tabular-nums; }
+.av-unknown { color: var(--warn); font-size: 11.5px; padding: 4px 0; }
+.av-error { color: var(--bad); }
+.compact.av-panel { padding: 8px; }
+.compact .av-angles { grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); }

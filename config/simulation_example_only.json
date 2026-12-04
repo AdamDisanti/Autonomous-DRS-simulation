@@ -16,12 +16,26 @@
   "ld_exit_speed_mps": 17.0,
   "ld_entry_throttle": 0.90,
   "ld_exit_throttle": 0.75,
-  "ld_entry_debounce_ms": 150,
+  "ld_entry_debounce_ms": 400,
 
   "hdf_brake_bar": 5.0,
   "hdf_steering_rad": 0.10,
   "hdf_yaw_rate_rps": 0.25,
   "hdf_lat_accel_mps2": 4.0,
+
+  "zones": {
+    "_note": "DRS zones (kr27-01ZONE-dec). SYNTHETIC: zone gates open earlier than the reactive ones (corner exit) but sit inside the hdf_* limits.",
+    "enabled": true,
+    "input_timeout_ms": 200,
+    "entry_debounce_ms": 50,
+    "entry_speed_mps": 12.0,
+    "exit_speed_mps": 9.0,
+    "entry_throttle": 0.60,
+    "exit_throttle": 0.40,
+    "entry_max_lat_accel_mps2": 3.5,
+    "entry_max_steering_rad": 0.08,
+    "entry_max_yaw_rate_rps": 0.20
+  },
 
   "channels": {
     "count": 3,
