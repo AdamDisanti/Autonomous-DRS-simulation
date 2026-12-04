@@ -15,7 +15,7 @@ from collections import deque
 from pathlib import Path
 
 from active_aero_sim.core import CHANNELS as AERO_CHANNELS
-from active_aero_sim.core import LS_CHECK, POS_STATUS, REASONS, STATES, TARGETS, fault_names, inhibit_names
+from active_aero_sim.core import LS_CHECK, POS_STATUS, REASONS, STATES, TARGETS, ZONE_STATUS, fault_names, inhibit_names
 
 from .channels import BY_ID, BY_KEY, CATALOG, INVALID, OK, STATUS_NAMES
 from .protocol import Frame, FrameError, StreamDecoder, cobs_encode, decode
@@ -341,6 +341,10 @@ class LiveTelemetry:
             "inhibit": inhibit_names(int(v("drs_inhibit_flags"))),
             "manual_inhibit": bool(v("drs_manual_inhibit")), "actuator_power": bool(v("drs_actuator_power")),
             "transitions": int(v("drs_transition_count")) if not math.isnan(v("drs_transition_count")) else 0,
+            "zone_status": ZONE_STATUS[int(v("drs_zone_status"))] if not math.isnan(v("drs_zone_status")) else None,
+            "in_zone": bool(v("drs_in_zone")) if not math.isnan(v("drs_in_zone")) else None,
+            "ld_via_zone": bool(v("drs_ld_via_zone")) if not math.isnan(v("drs_ld_via_zone")) else False,
+            "position_m": None if math.isnan(v("drs_position_m")) else v("drs_position_m"),
             "channels": chans,
         }
 

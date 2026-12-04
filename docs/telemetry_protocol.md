@@ -61,3 +61,15 @@ car yet.
 
 `python scripts/mock_esp32.py --udp 127.0.0.1:5005` (or `--serial PORT`) runs the same mock outside the dashboard,
 to exercise the real UDP/serial receive path.
+
+## DRS zone channels (kr27-01ZONE-dec)
+
+| id | key | meaning |
+|---|---|---|
+| 111 | `drs_zone_status` | 0 zones off · 1 active · 2 fallback, no position · 3 fallback, position stale |
+| 144 | `drs_in_zone` | the position is inside a DRS zone |
+| 145 | `drs_ld_via_zone` | the current DRS-open period was opened inside a zone |
+| 146 | `drs_position_m` | distance along the lap from the position estimate (`INVALID` when lost) |
+
+The zone map itself is not sent per frame. The pit wall gets it from the mock ESP32's description; a real board
+would send it once per session.

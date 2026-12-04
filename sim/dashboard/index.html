@@ -549,7 +549,7 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
     </div>
     <div class="lsrow">
       <div class="slider">
-        <div class="top"><b>DRS opens above</b><output id="ldOut">—</output></div>
+        <div class="top" title="Reactive thresholds: used when there is no track position (the zones fall back to them)"><b>Fallback: DRS opens above</b><output id="ldOut">—</output></div>
         <input type="range" id="ldSpeed" step="1">
         <small id="ldNote"></small>
         <div style="margin-top:4px"><button id="ldReset" style="padding:3px 9px;font-size:11.5px">Reset to config</button></div>
@@ -563,6 +563,7 @@ input[type=number], input[type=search] { font: inherit; color: var(--ink); backg
       </div>
     </div>
     <div id="lapsim"><!-- built by lapsim.js: aero map inputs, rerun, results --></div>
+    <div class="zoneline" id="pZone" title="DRS zones (kr27-01ZONE-dec): the zone map permits opening on corner exit; braking and stability limits close it"></div>
     <div id="pChans" style="margin-top:10px"></div>
     <div class="chips" id="pChips"></div>
   </section>
@@ -1351,7 +1352,7 @@ const INJ_GROUPS = [
   ["ESP32 → laptop link", ["link_down", "packet_loss", "corrupt_bytes"]],
   ["Vehicle CAN", ["motec_can_silent"]],
   ["Engine", ["low_oil_pressure", "coolant_overheat", "lean_mixture", "low_fuel_pressure"]],
-  ["Active aero", ["manual_inhibit", "actuator_power_cut", "rear_jam"]],
+  ["Active aero", ["manual_inhibit", "actuator_power_cut", "rear_jam", "position_lost"]],
 ];
 const CORNERS = [["fl", "Front left"], ["fr", "Front right"], ["rl", "Rear left"], ["rr", "Rear right"]];
 const STOICH_GASOLINE = 14.7;
@@ -1721,6 +1722,16 @@ function renderPitDrs(s) {
   $("pfConf").innerHTML = d.target === "NONE" ? "not commanded" : d.output_confirmed ? `<span style="color:var(--good)">✔ confirmed</span>` : `<span style="color:var(--warn)">not confirmed</span>`;
   $("pfPower").innerHTML = d.actuator_power ? "on" : `<span style="color:var(--bad)">CUT</span>`;
   $("pfInh").innerHTML = d.manual_inhibit ? `<span style="color:var(--s-inh)">ON</span>` : "off";
+  const zs = s.mock && s.mock.zones, ZTXT = { ACTIVE: "zones active", FALLBACK_NO_POSITION: "no position: reactive fallback",
+    FALLBACK_STALE: "position stale: reactive fallback", DISABLED: "zones off: reactive thresholds" };
+  if (d.zone_status) {
+    const ok = d.zone_status === "ACTIVE", k = zs && d.position_m != null ? zs.zones.findIndex(z => d.position_m >= z.start_m && d.position_m <= z.end_m) : -1;
+    $("pZone").innerHTML = `<span class="zdot ${ok ? "ok" : "warn"}"></span><b>DRS zones</b> ${ZTXT[d.zone_status] || d.zone_status}`
+      + (ok ? ` · ${k >= 0 ? `<b class="zin">in Z${k + 1}</b>` : "between zones"}` : "")
+      + (d.position_m != null ? ` · ${d.position_m.toFixed(0)} m` : "")
+      + (zs ? ` · ${zs.zones.length} zones (${zs.rule}, ≥ ${zs.min_len_s} s)` : "")
+      + (d.ld_via_zone ? ` · <b class="zin">opened in zone</b>` : "");
+  } else $("pZone").innerHTML = "";
   const aero = P.cat.aero;
   $("pChans").innerHTML = d.channels.map((c, i) => {
     const hdf = aero.hdf_position_deg[i], ld = aero.ld_position_deg[i], f = v => Math.max(0, Math.min(100, (v - hdf) / (ld - hdf) * 100));
@@ -1803,6 +1814,17 @@ function drawMap(s) {
   const ink = sat ? "#e6edf3" : "#8b98a9";
   g.strokeStyle = sat ? "rgba(255,255,255,0.5)" : "#3a4554"; g.lineWidth = sat ? 3 : 5; g.lineJoin = "round"; g.beginPath();
   xy.forEach((p, i) => { const [a, b] = P2(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
+  // DRS zones (kr27-01ZONE-dec): green bands along the zone map, the active one brighter
+  const zones = (s.mock && s.mock.zones && s.mock.zones.zones) || [], pos = s.drs && s.drs.position_m;
+  zones.forEach((z, k) => {
+    if (z.gps.length < 2) return;
+    const here = pos != null && pos >= z.start_m && pos <= z.end_m;
+    g.strokeStyle = here ? "rgba(47,191,113,0.95)" : "rgba(47,191,113,0.45)"; g.lineWidth = sat ? 7 : 8; g.lineCap = "round";
+    g.beginPath(); z.gps.map(merc).forEach((p, i) => { const [a, b] = P2(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
+    const [a, b] = P2(merc(z.gps[0]));
+    g.fillStyle = "#2fbf71"; g.font = "600 10px sans-serif"; g.fillText(`Z${k + 1}`, a + 6, b - 6); g.font = "11px sans-serif";
+  });
+  g.lineCap = "butt";
   g.strokeStyle = css("--teal"); g.lineWidth = sat ? 2.5 : 2; g.beginPath();
   xy.slice(-150).forEach((p, i) => { const [a, b] = P2(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke();
   const [cx, cy] = P2(xy[xy.length - 1]), hd = (val("gps_heading_deg") ?? 0) * Math.PI / 180;

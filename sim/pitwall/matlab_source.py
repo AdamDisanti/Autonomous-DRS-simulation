@@ -101,6 +101,7 @@ class MatlabReplay:
         self.label = (f"MATLAB lap sim · {run_dir.name} · {self.duration_s:.1f} s lap · "
                       "CALCULATED by the lap sim, nothing measured")
         dist = sim["Distance_m"]
+        self.distance_m = dist
         extra = {}
         for name in ("tire_trace.csv", "suspension_trace.csv"):  # distance-indexed: put them on the sim's rows
             if (run_dir / name).exists():
@@ -229,6 +230,18 @@ class MatlabReplay:
         return {k: ("matlab" if k in matlab else "synthetic") for k in keys}
 
     # ------------------------------------------------------------ source API (same as MotecReplay)
+    def position_at(self, t_s: float) -> float:
+        i = max(0, min(bisect.bisect_right(self.t, t_s) - 1, len(self.t) - 1))
+        return self.distance_m[i]
+
+    def reference_lap(self) -> dict:
+        """The lap-sim lap as the zone map's reference (DRS zones, kr27-01ZONE-dec)."""
+        peak = max(r["brake_rear_kpa"] for r in self.rows) or 1.0
+        return {"distance_m": self.distance_m, "time_s": self.t,
+                "throttle": [r["throttle_pedal_pct"] / 100 for r in self.rows],
+                "brake": [r["brake_rear_kpa"] / peak for r in self.rows], "lat_g": [r["g_lat"] for r in self.rows],
+                "gps_lat": [r["gps_lat"] for r in self.rows], "gps_lon": [r["gps_lon"] for r in self.rows]}
+
     def sample(self, t_s: float) -> dict[str, tuple[float, int]]:
         i = bisect.bisect_right(self.t, t_s)
         i0, i1 = max(0, min(i - 1, len(self.t) - 1)), max(0, min(i, len(self.t) - 1))

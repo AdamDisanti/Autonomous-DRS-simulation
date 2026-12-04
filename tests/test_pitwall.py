@@ -506,3 +506,39 @@ def test_map_tiles_cache_offline_backoff_and_validation(tmp_path):
     now[0] += RETRY_OFFLINE_S + 1
     mode["v"] = "ok"
     assert tc.get(6, 1, 2) == jpeg and len(calls) == 6
+
+
+# ------------------------------------------------------------------ DRS zones in the replay (kr27-01ZONE-dec)
+def test_replay_runs_drs_on_zones_and_telemetry_carries_them(cfg):
+    mock = MockEsp32(cfg, SyntheticLap())
+    zs = mock.zone_summary()
+    assert zs and zs["zones"] and all(z["gps"] for z in zs["zones"]) and zs["max_lat_g"] == 1.0
+    link, live = LoopbackLink(), LiveTelemetry(mock.config.get("pitwall_alarms"))
+    opens, prev = [], None
+    for k in range(int(mock.source.duration_s * 200)):  # one lap
+        for data in mock.tick():
+            link.write(data)
+        if k % 4 == 3:
+            live.ingest(link.read_frames(), k * 0.005)
+        r = mock.sim.row()
+        if r["state"] == "REDUCED_DRAG" and prev != "REDUCED_DRAG":
+            opens.append(r)
+        prev = r["state"]
+    assert opens and all(r["ld_via_zone"] and r["in_zone"] for r in opens)  # DRS only ever opened inside a zone
+    d = live.drs()
+    assert d["zone_status"] == "ACTIVE" and d["position_m"] is not None
+
+
+def test_position_lost_falls_back_and_invalidates_the_position_channel(cfg):
+    mock = MockEsp32(cfg, SyntheticLap())
+    mock.injections["position_lost"] = True
+    _, live, _ = run_mock(mock, 2000)
+    d = live.drs()
+    assert d["zone_status"] == "FALLBACK_NO_POSITION" and d["position_m"] is None and not d["ld_via_zone"]
+
+
+@needs_car_data
+def test_motec_replay_has_track_position_from_the_c125_distance():
+    src = MotecReplay(REAL_LOGS[0])
+    assert src.distance_m and src.position_at(src.duration_s) > 300
+    assert src.reference_lap()["lat_g"]

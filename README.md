@@ -96,6 +96,14 @@ linkage side views), **Actuator testing** (can a motor make a given move?) and *
 
 #### Pit wall tab
 
+**DRS zones in the replay.** The mock ESP32 builds a zone map from the replayed lap (straights below 1.0 g,
+at least 0.5 s), tracks the position from the C125 Distance channel (or the lap sim's distance), and runs the
+supervisor on zones.
+- **Track map:** zones are drawn as green bands.
+- **Active aero card:** shows the zone status, the current zone and the track position.
+- **Telemetry:** carries them on channels 111 and 144–146.
+- **Test injection:** "GPS / track position lost" shows the reactive fallback.
+
 Every pit wall section is a card. Drag a card's title bar to move it (the others make room on a 12-column grid),
 drag its bottom-right corner to resize it (double-click the corner for automatic height), ▾ collapses it and ✕
 hides it. The **View** panel on the left lists every card with a show/hide tick box, plus collapse/expand all

@@ -73,15 +73,24 @@ class ZoneMap:
         return cls.from_dict(json.loads(p.read_text(encoding="utf-8")))
 
 
+# Default rule from kr27-02ZONE-iter: zones on straights (reference lap below 1.0 g lateral), at least 0.5 s.
+# It removed every cancelled opening of the power-on rule (kr27-01ZONE-iter) for ~0.04 s/lap of gain.
+DEFAULT_MIN_LEN_S = 0.5
+DEFAULT_MAX_LAT_G = 1.0
+
+
 def zones_from_lap(distance_m: list[float], time_s: list[float], throttle: list[float], brake: list[float], *,
                    min_len_s: float, throttle_on: float = 0.30, brake_off: float = 0.03,
+                   lat_g: list[float] | None = None, max_lat_g: float | None = None,
                    lap_length_m: float | None = None, name: str = "", source: str = "") -> ZoneMap:
     """Zones from a reference lap: power-on stretches (throttle >= throttle_on, brake <= brake_off, both as
-    fractions of full scale) from corner exit to the next brake application, at least min_len_s long."""
+    fractions of full scale) from corner exit to the next brake application, at least min_len_s long. With
+    lat_g and max_lat_g, only where the lateral acceleration also stays below max_lat_g (straights)."""
     n = len(distance_m)
-    if not (len(time_s) == len(throttle) == len(brake) == n):
+    if not (len(time_s) == len(throttle) == len(brake) == n) or (lat_g is not None and len(lat_g) != n):
         raise ValueError("lap arrays must have the same length")
-    on = [throttle[i] >= throttle_on and brake[i] <= brake_off for i in range(n)]
+    on = [throttle[i] >= throttle_on and brake[i] <= brake_off
+          and (max_lat_g is None or lat_g is None or abs(lat_g[i]) <= max_lat_g) for i in range(n)]
     zones, start = [], None
     for i, o in enumerate(on + [False]):
         if o and start is None:
@@ -91,8 +100,16 @@ def zones_from_lap(distance_m: list[float], time_s: list[float], throttle: list[
                 zones.append((distance_m[start], distance_m[i - 1]))
             start = None
     return ZoneMap(zones, lap_length_m=lap_length_m, name=name, source=source,
-                   meta={"rule": "power-on stretches", "min_len_s": min_len_s, "throttle_on": throttle_on,
-                         "brake_off": brake_off})
+                   meta={"rule": "power-on stretches" + (f" below {max_lat_g:g} g" if max_lat_g is not None and lat_g else ""),
+                         "min_len_s": min_len_s, "throttle_on": throttle_on, "brake_off": brake_off,
+                         **({"max_lat_g": max_lat_g} if max_lat_g is not None and lat_g else {})})
+
+
+def zones_for_source(lap: dict, name: str, source: str, min_len_s: float = DEFAULT_MIN_LEN_S,
+                     max_lat_g: float = DEFAULT_MAX_LAT_G) -> ZoneMap:
+    """Zone map from a replay source's reference lap (pitwall sources: `reference_lap()`)."""
+    return zones_from_lap(lap["distance_m"], lap["time_s"], lap["throttle"], lap["brake"], min_len_s=min_len_s,
+                          lat_g=lap.get("lat_g"), max_lat_g=max_lat_g, name=name, source=source)
 
 
 def zones_from_synthetic_lap(lap, min_len_s: float = 1.0) -> ZoneMap:

@@ -20,7 +20,8 @@ from pathlib import Path
 
 from active_aero_sim.core import CHANNELS as AERO_CHANNELS
 from active_aero_sim.sim import Sim
-from active_aero_sim.track import build_lap
+from active_aero_sim.track import BRAKE_BAR_AT_MAX, build_lap
+from active_aero_sim.zones import zones_for_source
 
 from .channels import CATALOG, FAST, INVALID, MEDIUM, NO_SENSOR, NOT_RECEIVED, OK, STALE, Channel
 from .motec import MotecLog
@@ -51,6 +52,7 @@ INJECTIONS = {
     "manual_inhibit": "Driver DRS inhibit switch",
     "actuator_power_cut": "Actuator power cut",
     "rear_jam": "Rear wing jammed",
+    "position_lost": "GPS / track position lost (zones fall back to reactive)",
 }
 
 DRS_INPUT_KEYS = ("speed_kmh", "throttle_pedal_pct", "brake_rear_kpa", "g_lat", "steering_deg", "yaw_rate_dps")
@@ -78,13 +80,35 @@ class MotecReplay:
     provenance = None  # per-channel provenance comes from the catalog (measured / dead / no sensor)
 
     def __init__(self, path: str | Path):
-        names = sorted({c.motec for c in CATALOG if c.motec})
+        names = sorted({c.motec for c in CATALOG if c.motec} | {"Distance"})
         self.log = MotecLog.load(path, names=names, every=10)  # 500 Hz -> 50 Hz
         t0 = self.log.time_s[0]
         self.t = [x - t0 for x in self.log.time_s]
         self.duration_s = self.t[-1]
         self.label = f"{Path(path).name} · {self.log.meta.get('Venue', '?')} {self.log.meta.get('Log Date', '')}"
         self.series = {c.key: self.log.canonical(c.key) for c in CATALOG if c.motec}
+        # track position: the C125's Distance channel (from wheel speed), in its own units
+        dist = self.log.data.get("Distance")
+        k = {"ft": 0.3048, "m": 1.0, "km": 1000.0}.get(self.log.unit("Distance") if dist else "", None)
+        self.distance_m = [v * k for v in dist] if dist and k else None
+
+    def position_at(self, t_s: float) -> float | None:
+        if not self.distance_m:
+            return None
+        i = max(0, min(bisect.bisect_right(self.t, t_s) - 1, len(self.t) - 1))
+        return self.distance_m[i]
+
+    def reference_lap(self) -> dict | None:
+        """This lap as the zone map's reference (on the car: a practice lap or the course map)."""
+        if not self.distance_m:
+            return None
+        brake = self.series.get("brake_rear_kpa") or [0.0] * len(self.t)
+        peak = max((b for b in brake if b == b), default=0.0) or 1.0
+        nz = lambda xs: [0.0 if x != x else x for x in xs]
+        return {"distance_m": self.distance_m, "time_s": self.t,
+                "throttle": [x / 100 for x in nz(self.series.get("throttle_pedal_pct") or [0.0] * len(self.t))],
+                "brake": [x / peak for x in nz(brake)], "lat_g": nz(self.series.get("g_lat") or [0.0] * len(self.t)),
+                "gps_lat": self.series.get("gps_lat"), "gps_lon": self.series.get("gps_lon")}
 
     def sample(self, t_s: float) -> dict[str, tuple[float, int]]:
         i = max(0, min(bisect.bisect_right(self.t, t_s) - 1, len(self.t) - 1))
@@ -115,6 +139,17 @@ class SyntheticLap:
     def __init__(self) -> None:
         self.lap = build_lap()
         self.duration_s = self.lap.duration_s
+
+    def position_at(self, t_s: float) -> float:
+        return self.lap.s[self.lap.index_at(t_s)]
+
+    def reference_lap(self) -> dict:
+        lap = self.lap
+        sig = [lap.signals_at(t) for t in lap.t]
+        return {"distance_m": lap.s, "time_s": lap.t, "throttle": [x["throttle"] for x in sig],
+                "brake": [x["brake"] / BRAKE_BAR_AT_MAX for x in sig], "lat_g": [x["lat_accel"] / G for x in sig],
+                "gps_lat": [self.ORIGIN[0] + y / 111_320.0 for y in lap.y],
+                "gps_lon": [self.ORIGIN[1] + x / (111_320.0 * math.cos(math.radians(self.ORIGIN[0]))) for x in lap.x]}
 
     def sample(self, t_s: float) -> dict[str, tuple[float, int]]:
         lap = self.lap
@@ -166,6 +201,10 @@ class MockEsp32:
         self.rng = random.Random(seed)
         self.sim = Sim(self.config, tick_ms=TICK_MS, seed=seed)
         self.n_aero = self.sim.n_ch
+        # DRS zones (kr27-01ZONE-dec): map from the source's own lap as the reference lap; position each tick
+        ref = source.reference_lap() if hasattr(source, "reference_lap") else None
+        self.reference = ref
+        self.sim.zone_map = zones_for_source(ref, name="replay lap", source=source.label) if ref else None
         self.boot_id = self.rng.randrange(1, 0x10000)
         self.seq = 0
         self.ticks = 0
@@ -263,6 +302,9 @@ class MockEsp32:
         sim.manual_inhibit = inj["manual_inhibit"]
         sim.actuator_power = not inj["actuator_power_cut"]
         sim.plant("REAR_MAIN").jammed = inj["rear_jam"]
+        sim.position_lost = inj["position_lost"]
+        if sim.zone_map is not None:
+            sim.position_m = self.source.position_at(self.replay_t)
         if not sim.can_silent:
             v = {k: vals[k][0] for k in DRS_INPUT_KEYS}
             sim.set_vehicle(speed=v["speed_kmh"] / 3.6, throttle=v["throttle_pedal_pct"] / 100.0,
@@ -279,8 +321,13 @@ class MockEsp32:
             "drs_active_faults": float(o.active_faults), "drs_latched_faults": float(o.latched_faults),
             "drs_inhibit_flags": float(o.inhibit_flags), "drs_manual_inhibit": float(sim.manual_inhibit),
             "drs_actuator_power": float(sim.actuator_power), "drs_transition_count": float(o.transition_count),
+            "drs_zone_status": float(o.zone_status), "drs_in_zone": float(bool(sim.inputs.zone.in_zone)),
+            "drs_ld_via_zone": float(o.ld_via_zone),
         }
+        pos = sim.position_m if sim.zone_map is not None and not sim.position_lost else None
+        out_pos = (pos, OK) if pos is not None else (math.nan, INVALID)
         vals = {k: (v, OK) for k, v in out.items()}
+        vals["drs_position_m"] = out_pos
         for i in range(self.n_aero):
             ch = AERO_CHANNELS[i]
             fb = sim.inputs.channel[i]
@@ -333,5 +380,22 @@ class MockEsp32:
             # a workbench run's own DRS-open speed ("Reset" goes back to it), else None = the config's
             "ld_entry_kmh_run": (self.source.drs_config["ld_entry_speed_mps"] * 3.6
                                  if getattr(self.source, "drs_config", None) else None),
+            "zones": self.zone_summary(),
         }
+
+    def zone_summary(self) -> dict | None:
+        """The replay's DRS zone map, with each zone's GPS polyline for the pit wall map."""
+        zm = self.sim.zone_map
+        if zm is None:
+            return None
+        ref = self.reference
+        lat, lon, d = ref.get("gps_lat"), ref.get("gps_lon"), ref["distance_m"]
+        zones = []
+        for a, b in zm.zones:
+            idx = [i for i, s in enumerate(d) if a <= s <= b]
+            pts = [[round(lat[i], 7), round(lon[i], 7)] for i in idx[:: max(1, len(idx) // 40)]
+                   if lat and lon and lat[i] == lat[i] and lon[i] == lon[i]]
+            zones.append({"start_m": round(a, 1), "end_m": round(b, 1), "gps": pts})
+        return {"rule": zm.meta.get("rule"), "min_len_s": zm.meta.get("min_len_s"), "max_lat_g": zm.meta.get("max_lat_g"),
+                "zones": zones}
 

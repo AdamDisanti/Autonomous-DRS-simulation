@@ -137,6 +137,13 @@ CATALOG: tuple[Channel, ...] = (
     Channel(108, "drs_manual_inhibit", "Driver inhibit switch", "DRS", "", FAST, "esp32", decimals=0),
     Channel(109, "drs_actuator_power", "Actuator power", "DRS", "", FAST, "esp32", decimals=0),
     Channel(110, "drs_transition_count", "State transitions", "DRS", "", MEDIUM, "esp32", decimals=0),
+    # DRS zones (kr27-01ZONE-dec); ids outside the per-channel block 112..143
+    Channel(111, "drs_zone_status", "DRS zone mode", "DRS", "", FAST, "esp32", decimals=0,
+            note="0 disabled · 1 active (zones) · 2 fallback, no position · 3 fallback, position stale"),
+    Channel(144, "drs_in_zone", "Inside a DRS zone", "DRS", "", FAST, "esp32", decimals=0),
+    Channel(145, "drs_ld_via_zone", "DRS opened in a zone", "DRS", "", FAST, "esp32", decimals=0),
+    Channel(146, "drs_position_m", "Track position", "DRS", "m", MEDIUM, "esp32", decimals=1,
+            note="Distance along the lap from the position estimate (replay: C125 Distance / lap-sim distance)."),
     *(Channel(DRS_CHANNEL_BASE + 8 * c + j, f"drs_{ch}_{f}", f"{ch} {f}", "DRS", "deg" if f.endswith("deg") else "",
               FAST, "esp32", decimals=1 if f.endswith("deg") else 0)
       for c, ch in enumerate(("FRONT_LEFT", "FRONT_RIGHT", "REAR_MAIN", "REAR_AUX"))
