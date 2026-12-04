@@ -44,6 +44,16 @@ BIAS_M = (-5.0, -2.0, 2.0, 5.0)  # + = the car thinks it is further along than i
 BIAS_SUBSET = {"len": (0.75, 1.0), "ay": (0.7, 0.9), "speed": (45,)}
 FALLBACK = ((0.35, 0.0), (0.5, 0.0))  # reactive fallback references: (opening delay s, lockout s)
 
+# variant "straights" (kr27-02ZONE-iter): zones only where the reference lap is also below MAP_AY lateral g
+# (real straights, not power-on corners), and pre-close variants as evidence for the team
+# (kr27-01ZONE-dec says no pre-close): none / only zones ending in a corner without heavy braking / all.
+V2_MAP_AY = (0.6, 1.0)
+V2_MIN_LEN_S = (0.5, 0.75, 1.0)
+V2_PRECLOSE = ("none", "corner", "all")
+V2_GATE = (0.9, 45)              # open below 0.9 g above 45 km/h: the best gates of kr27-01ZONE-iter
+CORNER_END_BRAKE_PCT = 20.0      # a zone "ends in a corner" when the next 1 s holds less brake than this
+CORNER_END_LOOK_S = 1.0
+
 
 def zone_config(base: dict, min_len: float, ay: float, speed: float, bias: float = 0.0, lockout: float = 0.0) -> dict:
     th, tm = copy.deepcopy(base["thresholds"]), copy.deepcopy(base["timing"])
@@ -93,6 +103,46 @@ def zones_tasks(base: dict) -> list[dict]:
     return tasks
 
 
+# variant "refine" (kr27-03ZONE-iter): around kr27-02ZONE-iter's best rule (straights < 1 g, >= 0.5 s), plus a
+# faster actuator on the best rule to see how much a quicker close shrinks the rear-light window.
+V3_MAP_AY = (0.8, 1.0, 1.2)
+V3_MIN_LEN_S = (0.25, 0.4, 0.5)
+V3_PRECLOSE = ("none", "all")
+V3_FAST_ACTUATOR_S = 0.15
+V3_FAST_RULES = ((1.0, 0.5), (1.0, 0.4))  # (map_ay, min_len_s) run again with the fast actuator
+
+
+def zones_v2_tasks(base: dict, map_ays=None, lens=None, precloses=None, fast=()) -> list[dict]:
+    map_ays, lens, precloses = map_ays or V2_MAP_AY, lens or V2_MIN_LEN_S, precloses or V2_PRECLOSE
+    hw = lambda kind, track, cand=None, act_s=S.ACTUATOR_S: D.hw_task(base, kind, track, S.POWER_WHP, S.MASS_KG, act_s, None, cand)
+    refs, work = [], []
+    ay, v = V2_GATE
+    for track in D.TRACKS:
+        refs += [hw("static", track), hw("locked", track)]
+        t = hw("active", track, {"id": "team-as-is", "thresholds": base["thresholds"], "timing": base["timing"]})
+        t["tags"].update(mode="reference", check="reference_active")
+        refs.append(t)
+        t = hw("active", track, zone_config(base, 1.0, ay, v))  # kr27-01ZONE-iter's rule, for comparison
+        t["tags"].update(mode="zones", zone_min_len_s=1.0, zone_ay_g=ay, zone_speed_kmh=v, bias_m=0.0, map_ay=None, preclose="none")
+        refs.append(t)
+    for track in D.TRACKS:
+        for map_ay in map_ays:
+            for L in lens:
+                for pre in precloses:
+                    for act_s in [S.ACTUATOR_S] + ([V3_FAST_ACTUATOR_S] if (map_ay, L) in fast else []):
+                        c = zone_config(base, L, ay, v)
+                        c["id"] += f"-map{map_ay:g}-pre{pre}" + (f"-act{round(act_s * 1000)}" if act_s != S.ACTUATOR_S else "")
+                        t = hw("active", track, c, act_s)
+                        t["tags"].update(mode="zones", zone_min_len_s=L, zone_ay_g=ay, zone_speed_kmh=v, bias_m=0.0,
+                                         map_ay=map_ay, preclose=pre)
+                        work.append(t)
+    tasks = refs + work
+    for i, t in enumerate(tasks, 1):
+        t["id"] = i
+        t["window_metrics"] = True
+    return tasks
+
+
 def zones(args) -> int:
     study = D.STUDIES / args.name
     if study.exists() and not args.resume:
@@ -105,8 +155,17 @@ def zones(args) -> int:
         grid = {"zone_min_len_s": ZONE_MIN_LEN_S, "zone_ay_g": ZONE_AY_G, "zone_speed_kmh": ZONE_SPEED_KMH,
                 "zone_throttle_pct": ZONE_THROTTLE_PCT, "zone_map_throttle_pct": ZONE_MAP_THROTTLE, "bias_m": BIAS_M,
                 "bias_subset": BIAS_SUBSET, "fallback": FALLBACK, "power_whp": [S.POWER_WHP]}
-        spec_path.write_text(json.dumps({"source_config": str(args.config), "plan": "zones", "patched": True,
-                                         "grid": grid, "tasks": zones_tasks(base)}, indent=1))
+        variant = getattr(args, "variant", "power-on")
+        if variant == "straights":
+            grid.update(map_ay=V2_MAP_AY, min_len_s=V2_MIN_LEN_S, preclose=V2_PRECLOSE, gate=V2_GATE)
+        if variant == "refine":
+            grid.update(map_ay=V3_MAP_AY, min_len_s=V3_MIN_LEN_S, preclose=V3_PRECLOSE, gate=V2_GATE,
+                        fast_actuator_s=V3_FAST_ACTUATOR_S, fast_rules=V3_FAST_RULES)
+            tasks = zones_v2_tasks(base, V3_MAP_AY, V3_MIN_LEN_S, V3_PRECLOSE, V3_FAST_RULES)
+        else:
+            tasks = zones_v2_tasks(base) if variant == "straights" else zones_tasks(base)
+        spec_path.write_text(json.dumps({"source_config": str(args.config), "plan": "zones", "variant": variant,
+                                         "patched": True, "grid": grid, "tasks": tasks}, indent=1))
     print(f"{len(json.loads(spec_path.read_text())['tasks'])} tasks", flush=True)
     if getattr(args, "dry_run", False):
         return 0
@@ -114,20 +173,29 @@ def zones(args) -> int:
 
 
 # ---------------------------------------------------------------- zone map from the reference lap
-def build_zone_map(trace_csv: Path, min_len_s: float, brake_gate_pct: float) -> list[list[float]]:
-    """Power-on stretches (corner exit to the next brake application) lasting >= min_len_s, as [start, end] m."""
+def build_zone_map(trace_csv: Path, min_len_s: float, brake_gate_pct: float, map_ay: float | None = None,
+                   preclose: str = "none") -> list[list[float]]:
+    """Power-on stretches (corner exit to the next brake application; with map_ay, also below that lateral g:
+    straights only) lasting >= min_len_s, as [start, end] m, plus a pre-close flag column unless preclose
+    is "none" ("all": every zone; "corner": zones whose next CORNER_END_LOOK_S holds < CORNER_END_BRAKE_PCT brake)."""
     with trace_csv.open() as f:
         rows = list(csv.DictReader(f))
     s = [float(r["Distance_m"]) for r in rows]
     t = [float(r["Time_s"]) for r in rows]
-    on = [float(r["TPS_percent"]) >= ZONE_MAP_THROTTLE and float(r["BPS_normalized_percent"]) <= brake_gate_pct for r in rows]
+    brake = [float(r["BPS_normalized_percent"]) for r in rows]
+    on = [float(r["TPS_percent"]) >= ZONE_MAP_THROTTLE and brake[i] <= brake_gate_pct
+          and (map_ay is None or abs(float(r["Ay_g"])) <= map_ay) for i, r in enumerate(rows)]
     zones, start = [], None
     for i, o in enumerate(on + [False]):
         if o and start is None:
             start = i
         elif not o and start is not None:
             if t[i - 1] - t[start] >= min_len_s:
-                zones.append([round(s[start], 2), round(s[i - 1], 2)])
+                z = [round(s[start], 2), round(s[i - 1], 2)]
+                if preclose != "none":
+                    ahead = [brake[k] for k in range(i, len(rows)) if t[k] - t[i - 1] <= CORNER_END_LOOK_S]
+                    z.append(1.0 if preclose == "all" or max(ahead, default=0.0) < CORNER_END_BRAKE_PCT else 0.0)
+                zones.append(z)
             start = None
     return zones
 
@@ -140,13 +208,15 @@ def fill_zone_maps(study: Path) -> None:
     for t in spec["tasks"]:
         if t["tags"].get("mode") != "zones":
             continue
-        key = (t["prepare_key"], t["tags"]["zone_min_len_s"])
+        g = t["tags"]
+        key = (t["prepare_key"], g["zone_min_len_s"], g.get("map_ay"), g.get("preclose", "none"))
         if key not in maps:
             trace = next((study / "prepared" / t["prepare_key"]).glob("*lap_trace.csv"))
-            maps[key] = build_zone_map(trace, key[1], t["config"]["thresholds"]["ld_enter_max_brake_pct"])
+            maps[key] = build_zone_map(trace, key[1], t["config"]["thresholds"]["ld_enter_max_brake_pct"], key[2], key[3])
         t["config"]["timing"]["zone_map_m"] = maps[key] or [[-1.0, -1.0]]  # [-1,-1]: no zone (never inside)
         t["tags"]["zones_in_map"] = len(maps[key])
-    spec["zone_maps"] = {f"{k[0]}|{k[1]:g}": v for k, v in maps.items()}
+    spec["zone_maps"] = {f"{k[0]}|{k[1]:g}" + (f"|ay{k[2]:g}" if k[2] else "") + (f"|{k[3]}" if k[3] != "none" else ""): v
+                         for k, v in maps.items()}
     spec_path.write_text(json.dumps(spec, indent=1))
 
 
@@ -200,9 +270,9 @@ def summarize(study: Path) -> dict:
         n_cols = 10 + (1 if end else 0)
         md += ["", f"## {t.capitalize()}", "",
                f"No hardware {a['static'][t]['lap_time_s']:.3f} s · hardware locked at HD {a['locked'][t]['lap_time_s']:.3f} s.", ""]
-        maps = {k.split("|")[1]: v for k, v in spec.get("zone_maps", {}).items() if k.startswith(t)}
+        maps = {k.split("|", 1)[1]: v for k, v in spec.get("zone_maps", {}).items() if k.startswith(t)}
         if maps:
-            md.append("Zone maps: " + "; ".join(f"≥ {L} s → {len(v)} zones" for L, v in sorted(maps.items(), key=lambda kv: float(kv[0]))) + ".")
+            md.append("Zone maps: " + "; ".join(f"{L} → {len(v)} zones" for L, v in sorted(maps.items())) + ".")
         md += ["", "### References", "", head.format(cyc=cyc), "|" + "---|" * n_cols]
         for r in sorted((r for r in sel if r["tags"].get("mode") in ("reference", "fallback")), key=lambda r: r["tags"]["candidate"]):
             md.append(f"| {'team config as-is' if r['tags'].get('mode') == 'reference' else 'fallback: ' + str(r['tags']['dwell_ms']) + ' ms opening delay'} | "
@@ -212,6 +282,9 @@ def summarize(study: Path) -> dict:
         for r in sorted(z, key=lambda r: -r["gain_vs_locked_s"]):
             g = r["tags"]
             md.append(f"| ≥ {g['zone_min_len_s']:g} s, < {g['zone_ay_g']:g} g, > {g['zone_speed_kmh']:g} km/h"
+                      + (f", straights < {g['map_ay']:g} g" if g.get("map_ay") else "")
+                      + (f", pre-close {g['preclose']}" if g.get("preclose") not in (None, "none") else "")
+                      + (f", {g['actuator_ms']} ms actuator" if g.get("actuator_ms") not in (None, 300) else "")
                       + (f", no re-open for {g['lockout_s']:g} s" if g.get("lockout_s") else "") + " | " + _row_cells(r, end) + " |")
         b = [r for r in sel if r["tags"].get("mode") == "zones" and r["tags"].get("zone_min_len_s") in BIAS_SUBSET["len"]
              and r["tags"].get("zone_ay_g") in BIAS_SUBSET["ay"] and r["tags"].get("zone_speed_kmh") in BIAS_SUBSET["speed"]]

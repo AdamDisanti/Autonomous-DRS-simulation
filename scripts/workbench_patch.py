@@ -24,7 +24,9 @@ controller gives the same laps as the original (checked by every switching study
                             hold (thresholds.zone_enter_*: speed, throttle, lateral g, steering; brake as the
                             LD entry gate), after timing.ld_enter_s. Outside zones it never opens. Closing is
                             unchanged: the LD exit gates and the immediate-HD guards. A zone ending does not
-                            close DRS (no pre-close).
+                            close DRS, unless the zone's optional 3rd column is > 0: then DRS starts closing
+                            one HD-return travel time before the zone end (pre-close, for studies only;
+                            kr27-01ZONE-dec says no pre-close).
 
 Every edit is anchored on exact text in the original file; if the workbench changes, the patch
 refuses to build instead of guessing.
@@ -66,7 +68,8 @@ EDITS: list[tuple[str, str, str]] = [
     ("controller state",
      "ctrl.dwell = struct('md_enter',0,'md_exit',0,'ld_enter',0,'ld_exit',0,'corner_enter',0);\nend\n",
      "ctrl.dwell = struct('md_enter',0,'md_exit',0,'ld_enter',0,'ld_exit',0,'corner_enter',0);\n"
-     f"ctrl.hd_since_ld_s = inf; {TAG}: time since the last DRS close command\nend\n"),
+     f"ctrl.hd_since_ld_s = inf; {TAG}: time since the last DRS close command\n"
+     f"ctrl.ucf_zone_end = inf; ctrl.ucf_zone_pre = false; {TAG}: zone of the current opening\nend\n"),
     ("lockout clock",
      "inputs = normalize_inputs(inputs);\nfaults = fault_constants();\n",
      "inputs = normalize_inputs(inputs);\nfaults = fault_constants();\n"
@@ -97,11 +100,19 @@ EDITS: list[tuple[str, str, str]] = [
      "        end\n"
      f"        ld_ok = ld_ok && ctrl.hd_since_ld_s >= cfg.timing.ld_min_hd_s; {TAG}\n"
      "        [ctrl.dwell.ld_enter,fire_ld] = dwell_step(ctrl.dwell.ld_enter,ld_ok,dt,cfg.timing.ld_enter_s);\n"),
+    ("zone of an opening",
+     "        if fire_ld, ctrl = start_transition(ctrl,\"AUTO_LD\",\"LD\",cfg.modes.LD.angles_deg); end\n",
+     "        if fire_ld, ctrl = start_transition(ctrl,\"AUTO_LD\",\"LD\",cfg.modes.LD.angles_deg); end\n"
+     "        if fire_ld && cfg.timing.zone_map_enabled\n"
+     "            [ctrl.ucf_zone_end,ctrl.ucf_zone_pre] = ucf_zone_of(inputs.distance_m+cfg.timing.zone_position_bias_m,cfg.timing.zone_map_m);\n"
+     f"        end {TAG}\n"),
     ("binary exit gate",
      "            abs(inputs.steering_deg) > t.ld_exit_abs_steer_deg;\n"
      "        [ctrl.dwell.ld_exit,fire_hd] = dwell_step(ctrl.dwell.ld_exit,ld_exit,dt,cfg.timing.ld_exit_s);\n",
      "            abs(inputs.steering_deg) > t.ld_exit_abs_steer_deg;\n"
      f"        if cfg.timing.zone_preview, ld_exit = ~inputs.zone_ld; end {TAG}\n"
+     "        if cfg.timing.zone_map_enabled && ctrl.ucf_zone_pre && inputs.distance_m+cfg.timing.zone_position_bias_m+ ...\n"
+     f"                inputs.speed_kmh/3.6*ucf_close_lead(cfg) >= ctrl.ucf_zone_end, ld_exit = true; end {TAG}: pre-close\n"
      "        [ctrl.dwell.ld_exit,fire_hd] = dwell_step(ctrl.dwell.ld_exit,ld_exit,dt,cfg.timing.ld_exit_s);\n"),
     ("zone precompute",
      "if string(cfg.controller_sampling_mode) == \"fixed_clock\"\n"
@@ -136,8 +147,26 @@ function tf = ucf_in_zone(d,zones)
 {TAG}: inside any [start end] distance zone
 tf = false;
 if isempty(zones) || ~isfinite(d), return; end
-zones = reshape(zones,[],2);
+if isvector(zones), zones = reshape(zones,1,[]); end  % one zone: a row [start end (preclose)]
 tf = any(d >= zones(:,1) & d <= zones(:,2));
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function [zone_end,pre] = ucf_zone_of(d,zones)
+{TAG}: end distance of the zone containing d, and whether that zone pre-closes (3rd column > 0)
+zone_end = inf; pre = false;
+if isempty(zones) || ~isfinite(d), return; end
+if isvector(zones), zones = reshape(zones,1,[]); end
+k = find(d >= zones(:,1) & d <= zones(:,2),1);
+if isempty(k), return; end
+zone_end = zones(k,2);
+pre = size(zones,2) >= 3 && zones(k,3) > 0;
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function s = ucf_close_lead(cfg)
+{TAG}: time for the flaps to travel back to HD (s)
+s = max(abs(cfg.modes.LD.angles_deg))/cfg.actuator.hd_return_command_slew_deg_s;
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
