@@ -1484,7 +1484,8 @@ function renderLink(s) {
   let note = ready ? `<b style="color:var(--teal)">Ready at t = 0.</b> Set the DRS opening speed and any test injections, then press <b>▶ Start</b>. · ` : "";
   note += kind === "matlab" && mock
     ? `Replaying the <b>MATLAB lap sim</b>: ${mock.source_label}. <span class="tag mat">matlab</span> channels come from the lap sim; ` +
-      `<span class="tag syn">synthetic</span> channels are simple made-up models for sensors the lap sim doesn't calculate (engine temps and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS position). DRS runs in the C supervisor.`
+      `<span class="tag syn">synthetic</span> channels are simple made-up models for sensors the lap sim doesn't calculate (engine temps and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS position). DRS runs in the C supervisor` +
+      (mock.ld_entry_kmh_run != null ? `, set to the DRS triggers this lap was simulated with. Close to the workbench, but it closes a little earlier in fast bends (the workbench stays open to 1.05 g).` : ".")
     : kind === "mock"
     ? (mock && mock.real_log ? `Replaying <b>real MoTeC data</b>: ${mock.source_label}. Steering and yaw rate are estimates; DRS runs in the C supervisor with synthetic thresholds.`
                              : `<b>${mock ? mock.source_label : "Starting mock…"}</b>`)
@@ -1867,7 +1868,7 @@ $("ldSpeed").onchange = e => {
   pitPost({ ld_entry_kmh: +e.target.value });
 };
 for (const ev of ["pointerup", "touchend", "mouseup"]) document.addEventListener(ev, () => { P.ld.dragging = false; });
-$("ldReset").onclick = () => { P.ld.pending = null; pitPost({ ld_entry_kmh: Math.round(P.cat.ld_entry_kmh_default) }); };
+$("ldReset").onclick = () => { P.ld.pending = null; pitPost({ ld_entry_kmh: Math.round((P.s && P.s.mock && P.s.mock.ld_entry_kmh_run) || P.cat.ld_entry_kmh_default) }); };
 
 // Start once actuators.js and motor.js (loaded after this script) have defined pollAct and showMotor.
 window.addEventListener("DOMContentLoaded", () => {

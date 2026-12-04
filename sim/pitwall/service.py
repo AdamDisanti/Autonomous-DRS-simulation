@@ -99,6 +99,8 @@ class PitWallService:
                 if not runs:
                     raise ValueError("no MATLAB lap-sim runs in car_data/matlab_simulated/")
                 self.matlab_run = run if run in runs else runs[0]
+                if getattr(self._replay_source(), "drs_config", None):
+                    self._ld_entry_kmh = None  # show the run's own DRS-open speed, not the last slider value
                 self.link = LoopbackLink()
                 self._ensure_mock()
             else:

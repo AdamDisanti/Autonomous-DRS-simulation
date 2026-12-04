@@ -1,0 +1,18 @@
+{
+ "_note": "Lap times a working MATLAB + workbench install must reproduce (s). Made on Adam's Mac, MATLAB R2026b, 2026-11-29. `aero.py matlab doctor --validate` reruns the quick one.",
+ "config": "team-aoa-2026-11-29.json",
+ "tolerance_s": 0.01,
+ "laps": {
+  "autocross": {
+   "locked_hd": 41.239541,
+   "static_hd": 41.193763,
+   "active": 41.20556
+  },
+  "endurance": {
+   "locked_hd": 126.38665,
+   "static_hd": 126.25611,
+   "active": 126.220661
+  }
+ },
+ "workbench_static_reference_s": 156.136563
+}

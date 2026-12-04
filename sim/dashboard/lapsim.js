@@ -16,7 +16,7 @@ function build() {
   const rows = ["hd", "ld"].map(m => `<tr class="${m}"><td>${m === "hd" ? "HDF" : "LD"}</td>` +
     AERO_FIELDS.map(([k, , st]) => `<td><input type="number" id="ls_${m}_${k}" step="${st}"></td>`).join("") + "</tr>").join("");
   root.innerHTML = `
-    <table class="lsaero" title="Aero map per mode. Defaults: team preliminary map, D19 (2026-11-10).">
+    <table class="lsaero" title="Aero map per mode. Defaults: team map from AoA sweeps, D20 (2026-11-29); LD is an estimate.">
       <thead><tr><th></th>${AERO_FIELDS.map(([, h]) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody>
     </table>
     <div class="lsderived" id="lsDerived"></div>
@@ -204,6 +204,9 @@ function pollMatlab() {
       L.mat = st;
       renderMatlab();
       if (st.status === "done" && L.cur) chart(L.cur);
+      if (st.status === "done" && P.cat) {  // the run was exported to the replay list: refresh it
+        try { P.cat.matlab_runs = (await (await fetch("/api/pitwall/catalog")).json()).matlab_runs; } catch { /* next reload */ }
+      }
       if (st.status === "running") pollMatlab();
     } catch { pollMatlab(); }
   }, 1000);
@@ -225,7 +228,9 @@ function renderMatlab() {
     `DRS gain <b>${signed(-r.drs_gain_s)} s</b>${r.converged ? "" : " (controller coupling not converged)"}` +
     (py ? ` · Python said <b>${py.lap_time_s.toFixed(3)} s</b> (gain ${signed(-py.drs_gain_s)} s)` : "") +
     (same ? "" : ` · <span class="warn">for different inputs than the run shown${t ? ` (DRS ≥ ${t.speed_kmh} km/h, throttle ≥ ${t.throttle_pct}%, brake ≤ ${t.brake_pct}%, steering ≤ ${t.steer_deg}°)` : ""}, so it isn't on the chart</span>`) +
-    ` · took ${Math.round(r.run_s)} s · files in <code>${st.out_dir}</code>`;
+    ` · took ${Math.round(r.run_s)} s · files in <code>${st.out_dir}</code>` +
+    (r.replay_run ? `<br>Watch it: <b>Connection → MATLAB sim →</b> <code>${r.replay_run}</code>, then ▶ Start.` : "") +
+    (r.replay_error ? `<br><span class="err">Not added to the replay list: ${r.replay_error}</span>` : "");
 }
 
 async function init() {

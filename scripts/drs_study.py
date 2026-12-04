@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
-import glob
 import itertools
 import json
 import os
@@ -34,7 +33,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKBENCH = ROOT / "Lap sim" / "drs_workbench"
+sys.path.insert(0, str(ROOT / "sim"))
+from active_aero_sim import matlab_env  # noqa: E402  (finds MATLAB on Windows / macOS / Linux)
+
+WORKBENCH = matlab_env.WORKBENCH
 STUDIES = ROOT / "results" / "drs_workbench" / "studies"
 TRACKS = ("endurance", "autocross")  # W_StudyPrepare's order: track_index 1, 2
 PEAK_FIELDS = ("peak_tire_usage_pct", "peak_transient_usage_pct", "peak_steering_torque_usage_pct")
@@ -42,14 +44,10 @@ PEAK_LIMIT = 0.5  # percentage points above locked HD (workbench screening rule)
 
 
 def matlab_exe() -> str:
-    if os.environ.get("MATLAB_EXE"):
-        return os.environ["MATLAB_EXE"]
-    apps = sorted(glob.glob("/Applications/MATLAB_R*.app/bin/matlab"))
-    return apps[-1] if apps else "matlab"
+    return matlab_env.find_matlab() or "matlab"
 
 
-def mq(path: Path) -> str:  # path as a MATLAB string literal
-    return "'" + str(path).replace("\\", "/").replace("'", "''") + "'"
+mq = matlab_env.mq  # path as a MATLAB string literal
 
 
 # ---------------------------------------------------------------- candidates
@@ -406,7 +404,20 @@ def gap_tasks(base: dict, cands: list[dict], prior_ids: list[str]) -> list[dict]
     return tasks
 
 
+def _use_spec_power(study: Path) -> None:
+    """A study run with --power-whp keeps its own power list; tables follow the study, not the default."""
+    global HW_POWER_WHP
+    spec = study / "hardware-spec.json"
+    if spec.exists():
+        grid = json.loads(spec.read_text()).get("grid", {})
+        if "power_whp" in grid and "tune_whp" not in grid:  # hardware plan only (gap has its own)
+            HW_POWER_WHP = tuple(grid["power_whp"])
+
+
 def hardware(args) -> int:
+    global HW_POWER_WHP
+    if getattr(args, "power_whp", None):
+        HW_POWER_WHP = tuple(args.power_whp)
     study = STUDIES / args.name
     if study.exists() and not args.resume:
         sys.exit(f"{study} exists; pick another --name (or --resume)")
@@ -429,6 +440,7 @@ def hardware(args) -> int:
         spec_path.write_text(json.dumps({"source_config": args.config, "plan": args.plan, "candidates": cands,
                                          "grid": grid, "tasks": tasks}, indent=1))
     spec = json.loads(spec_path.read_text())
+    _use_spec_power(study)
     tasks = spec["tasks"]
     done = {p.name for p in (study / "tasks").glob("task-*.json")}
     for t in tasks:
@@ -554,6 +566,7 @@ def hw_headline(rows: list[dict]) -> list[str]:
 
 
 def hw_summarize(study: Path) -> dict:
+    _use_spec_power(study)
     a = hw_analyze(load_rows(study))
     rows = a["rows"]
     # best eligible controller result per hardware combination
@@ -744,12 +757,7 @@ def mmss(s: float) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
 
 
-def matlab_ram_gb() -> float | None:
-    try:
-        out = subprocess.run(["ps", "-axo", "rss=,comm="], capture_output=True, text=True, timeout=5).stdout
-        return sum(int(l.split()[0]) for l in out.splitlines() if "MATLAB" in l) / 1024 ** 2
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+matlab_ram_gb = matlab_env.matlab_ram_gb
 
 
 def render(study: Path) -> tuple[str, bool]:
@@ -838,7 +846,8 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("--config", required=True)
     r.add_argument("--name", required=True)
-    r.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    r.add_argument("--workers", type=int, default=matlab_env.suggested_workers(),
+                   help="parallel MATLABs (default: what this computer's cores and memory allow)")
     r.add_argument("--candidates", type=int, default=60)
     r.add_argument("--seed", type=int, default=20261111)
     r.add_argument("--resume", action="store_true", help="continue an interrupted study (finished tasks are kept)")
@@ -850,12 +859,14 @@ def main() -> None:
     h.add_argument("--name", required=True)
     h.add_argument("--candidates-from", required=True, help="earlier settings study to take DRS settings from")
     h.add_argument("--candidate-ids", nargs="+", required=True)
-    h.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    h.add_argument("--workers", type=int, default=matlab_env.suggested_workers(),
+                   help="parallel MATLABs (default: what this computer's cores and memory allow)")
     h.add_argument("--resume", action="store_true")
     h.add_argument("--plan", choices=("hardware", "gap"), default="hardware",
                    help="gap: 70-80 whp gap study (instant actuator, power sweep, fixed wings, re-tune)")
     h.add_argument("--retune", type=int, default=17, help="gap plan: new settings sampled from GAP_GRID")
     h.add_argument("--seed", type=int, default=20261112)
+    h.add_argument("--power-whp", type=float, nargs="+", help="hardware plan: wheel-power levels (default 48.3 80)")
     aw = sub.add_parser("add-workers")
     aw.add_argument("study")
     aw.add_argument("--count", type=int, default=2)
@@ -863,6 +874,9 @@ def main() -> None:
     s = sub.add_parser("summary")
     s.add_argument("study")
     a = ap.parse_args()
+    if a.cmd in ("run", "hardware", "add-workers"):
+        with matlab_env.keep_awake():  # a sleeping laptop stalls every worker
+            sys.exit({"run": run, "hardware": hardware, "add-workers": add_workers}[a.cmd](a))
     if a.cmd == "run":
         sys.exit(run(a))
     elif a.cmd == "watch":

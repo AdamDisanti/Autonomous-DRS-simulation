@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import bisect
 import csv
+import json
 import math
 from pathlib import Path
 
@@ -27,6 +28,34 @@ TIRE_COLD_KPA, TIRE_COLD_C = 72.0, 25.0  # ~10.4 psi cold -> ~12-14 psi hot (lap
 ATM_KPA = 101.325
 
 SIM_FILES = ("sim_trace.csv", "demo-sim.csv")
+WORKBENCH_CONFIG = "workbench_config.json"  # present when the run was exported from the DRS workbench
+
+
+def supervisor_thresholds(wb: dict) -> dict:
+    """Workbench DRS triggers -> C supervisor config, in the units the mock feeds the supervisor.
+
+    Speed and throttle map one-to-one (both have entry and exit values). The supervisor has a single
+    limit for brake, steering, yaw and lateral g that both blocks LD and sends it back to HDF; the
+    workbench's LD *entry* gates are used for it (brake 3 %, steering 5 deg, 0.5 g). Checked on the
+    2026-11-29 autocross run: DRS open 3.9 s in the replay vs 3.3 s in the workbench, against 6.6 s
+    with the workbench's exit values (it opened in bends the workbench waits out). The replay closes
+    a little earlier in fast bends than the workbench, which stays open to 1.05 g. Brake goes through
+    this source's synthetic pressure model (rear kPa = brake % x 20); steering is the steering-wheel
+    angle (road wheel x 4.62). The yaw-rate limit is the yaw at which the lateral-g limit trips at the
+    DRS-open speed, so above that speed it never trips first (the workbench has no yaw gate).
+    """
+    t, tm = wb["thresholds"], wb.get("timing", {})
+    entry_mps = t["ld_enter_speed_kmh"] / 3.6
+    lat = t["ld_enter_max_abs_ay_g"] * 9.81
+    return {
+        "ld_entry_speed_mps": entry_mps, "ld_exit_speed_mps": t["ld_exit_speed_kmh"] / 3.6,
+        "ld_entry_throttle": t["ld_enter_throttle_pct"] / 100, "ld_exit_throttle": t["ld_exit_throttle_pct"] / 100,
+        "ld_entry_debounce_ms": max(5, round(tm.get("ld_enter_s", 0.15) * 1000)),
+        "hdf_brake_bar": t["ld_enter_max_brake_pct"] / 100 * BRAKE_KPA_AT_FULL / 100,
+        "hdf_steering_rad": math.radians(t["ld_enter_max_abs_steer_deg"] * STEERING_RATIO),
+        "hdf_lat_accel_mps2": lat,
+        "hdf_yaw_rate_rps": lat / max(entry_mps, 1.0),
+    }
 CORNERS = ("fl", "fr", "rl", "rr")
 
 
@@ -83,6 +112,11 @@ class MatlabReplay:
         self.has_suspension = "FrontHeaveCompression_mm" in extra
         self.rows = self._build(sim, extra)
         self.provenance = self._provenance()
+        # Workbench runs: run the supervisor with the triggers the lap was simulated with
+        self.drs_config: dict | None = None
+        if (run_dir / WORKBENCH_CONFIG).exists():
+            self.drs_config = supervisor_thresholds(json.loads((run_dir / WORKBENCH_CONFIG).read_text()))
+            self.label += " · DRS triggers from the workbench run"
 
     # ------------------------------------------------------------ per-row channel values
     def _build(self, sim: dict, extra: dict) -> list[dict[str, float]]:

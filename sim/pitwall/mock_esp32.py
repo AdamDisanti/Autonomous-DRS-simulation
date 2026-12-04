@@ -159,9 +159,12 @@ def default_source(car_data: Path) -> MotecReplay | SyntheticLap:
 class MockEsp32:
     def __init__(self, config: dict, source: MotecReplay | SyntheticLap, seed: int = 0):
         self.config = copy.deepcopy(config)  # own copy: threshold tuning never touches the DRS tab
+        if getattr(source, "drs_config", None) and not self.config.get("_drs_from_source"):
+            # workbench run: its own DRS triggers. Once only, so a reboot keeps later slider changes.
+            self.config.update(source.drs_config, _drs_from_source=True)
         self.source = source
         self.rng = random.Random(seed)
-        self.sim = Sim(config, tick_ms=TICK_MS, seed=seed)
+        self.sim = Sim(self.config, tick_ms=TICK_MS, seed=seed)
         self.n_aero = self.sim.n_ch
         self.boot_id = self.rng.randrange(1, 0x10000)
         self.seq = 0
@@ -327,5 +330,8 @@ class MockEsp32:
             "ld_entry_kmh": self.config["ld_entry_speed_mps"] * 3.6, "ld_exit_kmh": self.config["ld_exit_speed_mps"] * 3.6,
             "ld_entry_throttle_pct": self.config["ld_entry_throttle"] * 100,
             "ld_exit_throttle_pct": self.config["ld_exit_throttle"] * 100,
+            # a workbench run's own DRS-open speed ("Reset" goes back to it), else None = the config's
+            "ld_entry_kmh_run": (self.source.drs_config["ld_entry_speed_mps"] * 3.6
+                                 if getattr(self.source, "drs_config", None) else None),
         }
 

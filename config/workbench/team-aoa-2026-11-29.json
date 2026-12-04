@@ -1,0 +1,266 @@
+{
+ "schema_version": "drs.config.v1",
+ "name": "Team aero 2026-11-29 (AoA sweeps, D20)",
+ "track": "endurance",
+ "racing_line_enabled": true,
+ "repeat_lap_count": 10,
+ "vehicle": {
+  "mass_kg": 293.2,
+  "front_mass_fraction": 0.5,
+  "wheelbase_m": 1.5748,
+  "cg_height_m": 0.236,
+  "grip_multiplier": 1.0,
+  "power_curve_reference": "wheel",
+  "target_peak_wheel_hp": 80.0,
+  "added_mass_kg": 2.0,
+  "added_mass_front_fraction": 0.5
+ },
+ "dynamics": {
+  "model_version": "corrected_v2",
+  "front_track_m": 1.207,
+  "rear_track_m": 1.17,
+  "front_roll_moment_fraction": null,
+  "front_brake_fraction": null,
+  "steering_ratio": 4.619488858024068,
+  "max_steering_wheel_deg": 130.0,
+  "ackermann_fraction": 0.3,
+  "rack_travel_m_per_rev": 0.08788399999999999,
+  "inner_wheel_full_lock_deg": 29.6,
+  "steering_geometry_note": "User update 2026-10-12: 130 degrees center to lock; rack 3.46 in per steering-wheel revolution; inner tire 29.6 degrees at full lock. Ackermann 30% at full lock is provisional pending verification. Constant equivalent ratio and constant Ackermann approximation; no steering sweep supplied.",
+  "empirical_lateral_scale": 0.65,
+  "longitudinal_mu": 1.8,
+  "longitudinal_load_sensitivity_per_n": 0.0008,
+  "combined_slip_power": 2.0,
+  "relaxation_length_m": 0.5
+ },
+ "aero": {
+  "use_medium_mode": false,
+  "area_m2": 1.106,
+  "density_kg_m3": 1.225,
+  "provenance": "Team values from angle-of-attack sweeps received 2026-11-29 (D20): HD CL 4.016 CD 1.577 front 52% A 1.106 m2; LD CL 3.0 CD 1.0 front 62% A 0.963 m2 (LD = close estimate). LD re-referenced to 1.106 m2 keeping CL*A and CD*A.",
+  "modes": {
+   "HD": {
+    "cl_down": 4.016,
+    "cd": 1.577,
+    "front_fraction": 0.52,
+    "angles_deg": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "LD": {
+    "cl_down": 2.6121157323688964,
+    "cd": 0.8707052441229656,
+    "front_fraction": 0.62,
+    "angles_deg": [
+     -20.0,
+     -20.0,
+     -16.0
+    ]
+   }
+  }
+ },
+ "thresholds": {
+  "md_enter_speed_kmh": 45.0,
+  "md_exit_speed_kmh": 40.0,
+  "md_enter_throttle_pct": 50.0,
+  "md_exit_throttle_pct": 35.0,
+  "md_enter_max_brake_pct": 3.0,
+  "md_enter_max_abs_ay_g": 0.6,
+  "md_enter_max_abs_steer_deg": 5.0,
+  "ld_enter_speed_kmh": 60.0,
+  "ld_exit_speed_kmh": 50.0,
+  "ld_enter_throttle_pct": 30.0,
+  "ld_exit_throttle_pct": 20.0,
+  "ld_enter_max_brake_pct": 3.0,
+  "ld_enter_max_abs_ay_g": 0.5,
+  "ld_exit_abs_ay_g": 1.05,
+  "ld_enter_max_abs_steer_deg": 5.0,
+  "ld_exit_abs_steer_deg": 5.8,
+  "immediate_hd_brake_pct": 5.0,
+  "immediate_hd_ax_g": -0.15,
+  "immediate_hd_abs_ay_g": 1.1,
+  "immediate_hd_abs_steer_deg": 6.0,
+  "immediate_hd_throttle_pct": 20.0
+ },
+ "actuator": {
+  "normal_command_slew_deg_s": 66.667,
+  "hd_return_command_slew_deg_s": 66.667,
+  "powered_rate_deg_s": 300.0,
+  "passive_hd_return_rate_deg_s": 180.0,
+  "idle_electrical_power_W": 4.0,
+  "moving_electrical_power_W_per_channel": 25.0,
+  "alternator_efficiency": 0.7,
+  "position_tolerance_deg": 2.0
+ },
+ "timing": {
+  "md_enter_s": 0.15,
+  "md_exit_s": 0.05,
+  "ld_enter_s": 0.025,
+  "ld_exit_s": 0.05,
+  "transition_timeout_s": 0.5,
+  "hd_confirmation_timeout_s": 0.3
+ },
+ "controller_sampling_mode": "station_substeps",
+ "coupling_passes": 12,
+ "execution": {
+  "mode": "serial",
+  "worker_limit": 1
+ },
+ "clt_enabled": false,
+ "components": [
+  {
+   "name": "Wing strip",
+   "section": "Governing strip section",
+   "source": "mapped",
+   "support": "cantilever",
+   "width_m": 0.25,
+   "span_m": 0.4,
+   "downforce_share": 0.1,
+   "drag_share": 0.1,
+   "local_normal_angle_deg": 0.0,
+   "axial_force_n": 0.0,
+   "load_factor": 1.0,
+   "direct_resultants": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "proof_resultants": null,
+   "plies": [
+    {
+     "angle_deg": 0.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": 45.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": -45.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": 90.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": 90.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": -45.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": 45.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    },
+    {
+     "angle_deg": 0.0,
+     "thickness_m": 0.000125,
+     "material": {
+      "name": "Carbon UD (illustrative)",
+      "e1_pa": 135000000000.0,
+      "e2_pa": 10000000000.0,
+      "g12_pa": 5000000000.0,
+      "nu12": 0.3,
+      "xt_pa": 1500000000.0,
+      "xc_pa": 1000000000.0,
+      "yt_pa": 40000000.0,
+      "yc_pa": 200000000.0,
+      "s_pa": 70000000.0
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -98,7 +98,8 @@ def test_matlab_config_keeps_gaps_and_rereferences_ld():
         "ld_enter_speed_kmh": 60, "ld_exit_speed_kmh": 50, "ld_enter_throttle_pct": 30, "ld_exit_throttle_pct": 20,
         "immediate_hd_throttle_pct": 20, "ld_enter_max_brake_pct": 3, "immediate_hd_brake_pct": 5,
         "ld_enter_max_abs_steer_deg": 5, "ld_exit_abs_steer_deg": 5.8, "immediate_hd_abs_steer_deg": 6}}
-    cfg = build_config(base, L.DEFAULT_HD, L.DEFAULT_LD, L.Triggers(80, 50, 2, 3), "autocross")
+    hd, ld_in = L.AeroMode(4.01, 1.55, 48.5, 1.102), L.AeroMode(2.54, 0.93, 64.8, 1.0078)  # D19 map
+    cfg = build_config(base, hd, ld_in, L.Triggers(80, 50, 2, 3), "autocross")
     th, ld = cfg["thresholds"], cfg["aero"]["modes"]["LD"]
     assert (th["ld_exit_speed_kmh"], th["ld_exit_throttle_pct"], th["immediate_hd_throttle_pct"]) == (70, 40, 40)
     assert th["immediate_hd_brake_pct"] == 4 and th["ld_exit_abs_steer_deg"] == pytest.approx(3.8)
@@ -117,7 +118,7 @@ def test_endpoints():
         return json.load(urllib.request.urlopen(req))
     try:
         info = json.load(urllib.request.urlopen(url + "/api/lapsim/info"))
-        assert "synthetic" in [t["id"] for t in info["tracks"]] and info["defaults"]["hd"]["cl"] == 4.01
+        assert "synthetic" in [t["id"] for t in info["tracks"]] and info["defaults"]["hd"]["cl"] == L.DEFAULT_HD.cl
         r = post("/api/lapsim", {"track": "synthetic", **info["defaults"]})
         assert r["lap_time_s"] > 0 and len(r["trace"]["s"]) == len(r["trace"]["v_kmh"])
         with pytest.raises(urllib.error.HTTPError) as e:
@@ -129,3 +130,44 @@ def test_endpoints():
         assert b"speedTrigger" in urllib.request.urlopen(url + "/static/lapsim.js").read()
     finally:
         httpd.shutdown()
+
+
+# ---------------------------------------------------------------- workbench runs in the pit wall replay
+
+WB = {"thresholds": {"ld_enter_speed_kmh": 60, "ld_exit_speed_kmh": 50, "ld_enter_throttle_pct": 30,
+                     "ld_exit_throttle_pct": 20, "ld_enter_max_brake_pct": 3, "ld_enter_max_abs_steer_deg": 5,
+                     "ld_enter_max_abs_ay_g": 0.5}, "timing": {"ld_enter_s": 0.025}}
+
+
+def test_workbench_triggers_become_supervisor_units():
+    from pitwall.matlab_source import supervisor_thresholds
+    s = supervisor_thresholds(WB)
+    assert s["ld_entry_speed_mps"] == pytest.approx(60 / 3.6) and s["ld_exit_throttle"] == pytest.approx(0.2)
+    assert s["hdf_brake_bar"] == pytest.approx(0.6)                       # 3 % x 2000 kPa = 60 kPa
+    assert s["hdf_steering_rad"] == pytest.approx(math.radians(5 * 4.62))  # steering-wheel angle
+    assert s["hdf_lat_accel_mps2"] == pytest.approx(0.5 * 9.81) and s["ld_entry_debounce_ms"] == 25
+    assert s["hdf_yaw_rate_rps"] * (60 / 3.6) == pytest.approx(s["hdf_lat_accel_mps2"])
+
+
+def test_exported_workbench_run_replays_with_its_triggers(tmp_path):
+    from active_aero_sim.lapsim_matlab import export_replay
+    from active_aero_sim.scenario import load_config
+    from pitwall.matlab_source import MatlabReplay
+    from pitwall.mock_esp32 import MockEsp32
+    sept = Path(__file__).resolve().parents[1] / "car_data" / "matlab_simulated" / "lap_sim_autocross_2026-09"
+    if not (sept / "sim_trace.csv").exists():
+        pytest.skip("needs the local car_data/ MATLAB run")
+    out = tmp_path / "check"
+    (out / "active").mkdir(parents=True)
+    for name in ("sim_trace", "tire_trace"):  # stand-in for the workbench's ArtemisVehicleDynamics_* files
+        (out / "active" / f"Artemis_{name.replace('sim_trace', 'lap_trace')}.csv").write_bytes((sept / f"{name}.csv").read_bytes())
+    (out / "config.json").write_text(json.dumps(WB))
+    run = export_replay(out, "wb_test", replay_root=tmp_path / "runs")
+    assert {"sim_trace.csv", "tire_trace.csv", "workbench_config.json"} <= {p.name for p in run.iterdir()}
+    src = MatlabReplay(run)
+    mock = MockEsp32(load_config("simulation_example_only.json"), src)
+    assert mock.describe()["ld_entry_kmh"] == pytest.approx(60) and mock.describe()["ld_entry_kmh_run"] == pytest.approx(60)
+    assert mock.sim.config["hdf_brake_bar"] == pytest.approx(0.6)  # the supervisor really runs with them
+    mock.set_ld_entry_speed(80)
+    mock.reboot()
+    assert mock.describe()["ld_entry_kmh"] == pytest.approx(80)  # a reboot keeps the slider change

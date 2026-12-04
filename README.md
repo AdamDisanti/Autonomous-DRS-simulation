@@ -116,7 +116,7 @@ and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS p
   area**, plus the DRS-open **throttle ≥, brake ≤ and steering ≤** limits next to the *DRS opens above* slider
   (which sets the lap sim's speed trigger too), pick a track and press **▶ Rerun lap sim** (or Enter). You get the
   lap time, the change from the previous run, the gain over the same car locked in HDF, how often the DRS opened,
-  and a speed-vs-distance chart. Defaults are the team aero map (D19) and the workbench's triggers. The model
+  and a speed-vs-distance chart. Defaults are the team aero map (D20, from angle-of-attack sweeps; LD is an estimate) and the workbench's triggers. The model
   ([sim/active_aero_sim/lapsim.py](sim/active_aero_sim/lapsim.py)) is a quick point-mass sim tuned to the MATLAB
   workbench's locked-HDF laps, so trust the differences between runs more than absolute times. **Check in MATLAB**
   runs the same inputs on the friend's workbench in the background (about a minute; needs MATLAB and the local
@@ -134,6 +134,15 @@ and pressures, lambda, battery, tire temps and pressures, brake pressures, GPS p
 Channels marked *estimate* (steering, yaw rate) are computed, not measured: the car has no such sensors yet.
 `python scripts/mock_esp32.py --udp 127.0.0.1:5005` sends mock frames over real UDP to test that path. See
 [docs/telemetry_protocol.md](docs/telemetry_protocol.md) and [docs/can_interface.md](docs/can_interface.md).
+
+#### MATLAB lap sims
+
+The team's DRS lap-time reference is the MATLAB **DRS workbench**. It runs headless on Windows, macOS or Linux:
+`aero.py matlab doctor` checks the setup, `aero.py matlab run --name x --hd 4.016,1.577,52,1.106 --ld 3,1,62,0.963`
+runs an aero map on both tracks (DRS working / locked in HDF / no hardware), and `aero.py matlab study ...` runs the
+parallel trigger and hardware studies. The workbench is not in git (licensed tire data): one teammate runs
+`aero.py matlab pack` and the others `aero.py matlab install <zip>`. Full guide:
+[docs/matlab_sims.md](docs/matlab_sims.md).
 
 #### Aero elements tab
 

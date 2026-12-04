@@ -6,6 +6,8 @@
     python aero.py scenarios     # run every scripted scenario -> results/<id>/
     python aero.py scenarios 04  #   ...or only those whose file name contains "04"
     python aero.py clean         # delete .venv, build and results (next run starts fresh)
+    python aero.py matlab ...    # MATLAB lap sims (DRS workbench): doctor, run, study, tracks, pack, install
+                                 #   see `python aero.py matlab --help` and docs/matlab_sims.md
 
 On Windows use `py aero.py ...`; on macOS use `python3 aero.py ...`.
 Only Python 3.11+ is required. The C compiler (zig) is installed into .venv by pip,
@@ -182,6 +184,11 @@ def cmd_dashboard(args) -> int:
             server.terminate()
 
 
+def cmd_matlab(args) -> int:
+    ensure_venv()  # the MATLAB tools need only the Python packages, not the C core
+    return run(VENV_PY, "scripts/matlab_sims.py", *args.rest).returncode
+
+
 def cmd_clean(_args) -> int:
     for path in (VENV, BUILD, ROOT / "results", ROOT / ".pytest_cache"):
         if path.exists():
@@ -191,6 +198,8 @@ def cmd_clean(_args) -> int:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["matlab"]:  # hand everything after `matlab` (flags included) to scripts/matlab_sims.py
+        return cmd_matlab(argparse.Namespace(rest=sys.argv[2:]))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command")
     sub.add_parser("setup", help="install packages, rebuild the C core, run all tests")
@@ -201,11 +210,13 @@ def main() -> int:
     db.add_argument("--port", type=int, default=DASHBOARD_PORT)
     db.add_argument("--no-browser", action="store_true", help="don't open a browser tab")
     sub.add_parser("clean", help="delete .venv, build and results")
+    mt = sub.add_parser("matlab", help="MATLAB lap sims: doctor | run | study | tracks | pack | install", add_help=False)
+    mt.add_argument("rest", nargs=argparse.REMAINDER)
     args = ap.parse_args()
     if args.command is None:
         args = db.parse_args([], namespace=args)
     handler = {"setup": cmd_setup, "test": cmd_test, "scenarios": cmd_scenarios,
-               "clean": cmd_clean}.get(args.command, cmd_dashboard)
+               "clean": cmd_clean, "matlab": cmd_matlab}.get(args.command, cmd_dashboard)
     return handler(args)
 
 
