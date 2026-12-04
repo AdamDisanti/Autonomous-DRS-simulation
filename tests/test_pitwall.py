@@ -452,7 +452,8 @@ def test_matlab_sim_source_in_the_pit_wall(cfg, tmp_path, monkeypatch):
     monkeypatch.setattr(service_mod.time, "monotonic", lambda: clock[0])
     svc = PitWallService(cfg, results=tmp_path / "results")  # real car_data/, mock recordings to tmp
     svc.control({"ld_entry_kmh": 45})
-    svc.control({"source": "matlab"})
+    base = [r for r in svc.matlab_runs() if "BASE" in r]  # a run without its own DRS triggers keeps the slider
+    svc.control({"source": "matlab", **({"run": base[0]} if base else {})})
     snap = svc.snapshot()
     assert snap["source"]["kind"] == "matlab" and snap["source"]["run"] and not snap["started"]
     assert snap["mock"]["ld_entry_kmh"] == pytest.approx(45)  # slider setting carried over

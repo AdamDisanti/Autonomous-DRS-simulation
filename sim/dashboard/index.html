@@ -1536,7 +1536,8 @@ function renderLink(s) {
   $("serialGrp").hidden = P.srcUi !== "serial";
   $("matlabGrp").hidden = P.srcUi !== "matlab";
   const runs = P.cat.matlab_runs || [], rs = $("runSel");
-  if (rs.options.length !== runs.length) rs.innerHTML = runs.length ? runs.map(r => `<option value="${r}">${r}</option>`).join("") : `<option value="">no MATLAB runs in car_data/</option>`;
+  const lab = P.cat.matlab_run_labels || {};
+  if (rs.options.length !== runs.length) rs.innerHTML = runs.length ? runs.map(r => `<option value="${r}">${lab[r] || r}</option>`).join("") : `<option value="">no MATLAB runs in car_data/</option>`;
   if (s.source.run && document.activeElement !== rs) rs.value = s.source.run;
   $("udpGrp").hidden = P.srcUi !== "udp";
   $("replayRow").hidden = !isReplay(kind);

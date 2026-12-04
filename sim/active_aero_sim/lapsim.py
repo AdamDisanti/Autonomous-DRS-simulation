@@ -54,6 +54,7 @@ class ZoneSettings:
     below 0.9 g). Simulation research values, not firmware."""
     min_len_s: float = 0.5        # shortest straight kept as a zone (on the reference lap)
     map_max_lat_g: float = 1.0    # zone map: reference lap below this lateral g (straights only)
+    min_gap_s: float = 1.0        # zone map: a cluster of zones closer than this keeps its longest (kr27-04ZONE-iter)
     speed_kmh: float = 45.0       # open inside a zone above this speed
     throttle_pct: float = 50.0    # ... at or above this throttle
     ay_g: float = 0.9             # ... below this lateral g
@@ -410,7 +411,7 @@ def zone_map(track: Track, base: LapResult, zs: ZoneSettings, brake_pct: float) 
         acc += x["dt"]
     zm = zones_from_lap(track.s, t, [x["thr"] / 100 for x in base.sig], [x["brk"] / 100 for x in base.sig],
                         min_len_s=zs.min_len_s, throttle_on=0.30, brake_off=brake_pct / 100,
-                        lat_g=[x["ay_g"] for x in base.sig], max_lat_g=zs.map_max_lat_g or None)
+                        lat_g=[x["ay_g"] for x in base.sig], max_lat_g=zs.map_max_lat_g or None, min_gap_s=zs.min_gap_s)
     return [[round(a, 1), round(b, 1)] for a, b in zm.zones]
 
 
@@ -488,6 +489,7 @@ def parse_request(msg: dict) -> tuple[AeroMode, AeroMode, Triggers, ZoneSettings
     if dm == "zones":
         z = {**asdict(ZoneSettings()), **(msg.get("zones") or {})}
         zs = ZoneSettings(min_len_s=_num(z, "min_len_s", 0.1, 10), map_max_lat_g=_num(z, "map_max_lat_g", 0, 3),
+                          min_gap_s=_num(z, "min_gap_s", 0, 10),
                           speed_kmh=_num(z, "speed_kmh", 0, 200), throttle_pct=_num(z, "throttle_pct", 0, 100),
                           ay_g=_num(z, "ay_g", 0, 3))
     return mode(msg.get("hd"), DEFAULT_HD), mode(msg.get("ld"), DEFAULT_LD), trig, zs

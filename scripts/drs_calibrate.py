@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sim"))
 
 from active_aero_sim import lapsim as L  # noqa: E402
-from active_aero_sim.zones import DEFAULT_MAX_LAT_G, DEFAULT_MIN_LEN_S, ZONE_DIR, ZoneMap, zones_for_source  # noqa: E402
+from active_aero_sim.zones import DEFAULT_MAX_LAT_G, DEFAULT_MIN_GAP_S, DEFAULT_MIN_LEN_S, ZONE_DIR, ZoneMap, zones_for_source  # noqa: E402
 from pitwall.mock_esp32 import MotecReplay  # noqa: E402
 
 G = 9.81
@@ -56,8 +56,9 @@ def calibrate(export: Path, name: str, min_len_s: float = DEFAULT_MIN_LEN_S, max
     lap = src.reference_lap()
     if lap is None:
         raise SystemExit(f"{export}: no Distance channel, so no position along the lap")
-    zs = zs or L.ZoneSettings(min_len_s=min_len_s, map_max_lat_g=max_lat_g)
-    cand = zones_for_source(lap, name=name, source=f"MoTeC lap: {export.name}", min_len_s=min_len_s, max_lat_g=max_lat_g)
+    zs = zs or L.ZoneSettings(min_len_s=min_len_s, map_max_lat_g=max_lat_g, min_gap_s=DEFAULT_MIN_GAP_S)
+    cand = zones_for_source(lap, name=name, source=f"MoTeC lap: {export.name}", min_len_s=min_len_s, max_lat_g=max_lat_g,
+                            min_gap_s=zs.min_gap_s)
     speed = src.series.get("speed_kmh") or src.series.get("gps_speed_kmh")
     track = track_from_lap(lap, speed, name)
     zl = [[a, b] for a, b in cand.zones]

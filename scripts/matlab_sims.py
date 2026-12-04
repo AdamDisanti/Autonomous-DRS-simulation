@@ -35,7 +35,8 @@ sys.path.insert(0, str(ROOT / "sim"))
 
 from active_aero_sim import matlab_env  # noqa: E402
 from active_aero_sim.lapsim import AeroMode, Triggers  # noqa: E402
-from active_aero_sim.lapsim_matlab import TRACKS, build_config, export_replay, run_workbench  # noqa: E402
+from active_aero_sim.lapsim_matlab import REPLAY_ROOT, TRACKS, build_config, export_replay, run_strategy, run_workbench  # noqa: E402
+from active_aero_sim.run_names import next_number, run_name  # noqa: E402
 
 RUNS = ROOT / "results" / "drs_workbench" / "runs"
 SHARE = ROOT / "results" / "share"
@@ -229,10 +230,19 @@ def cmd_run(args) -> int:
     (root / "summary.md").write_text("\n".join(lines) + "\n")
     (root / "summary.json").write_text(json.dumps({"results": results, "errors": errors}, indent=1))
     if not args.no_replay:
+        num = None  # one run over both tracks shares its number: kr27-07REACT-autocross / -endurance
         for track in results:
             if "active" in results[track]:
                 try:
-                    run = export_replay(root / track, f"workbench_{track}_{args.name}")
+                    strategy = run_strategy(json.loads((root / track / "config.json").read_text()))
+                    num = num or next_number(strategy, REPLAY_ROOT)
+                    act = results[track]["active"]
+                    base = results[track].get("locked_hd")
+                    run = export_replay(root / track, run_name(num, strategy, track), manifest={
+                        "matlab_run": args.name, "aero_map": "workbench config", "lap_time_s": act.get("lap_time_s"),
+                        **({"locked_hd_lap_time_s": base["lap_time_s"],
+                            "gain_vs_locked_s": round(base["lap_time_s"] - act["lap_time_s"], 4)} if base else {}),
+                        "made_by": "aero.py matlab run"})
                     say(f"Replay: dashboard -> Pit wall -> MATLAB sim -> {run.name}")
                 except Exception as e:  # noqa: BLE001
                     say(f"(not added to the replay list: {e})")

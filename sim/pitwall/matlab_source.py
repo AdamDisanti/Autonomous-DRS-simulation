@@ -60,9 +60,15 @@ CORNERS = ("fl", "fr", "rl", "rr")
 
 
 def find_runs(matlab_dir: Path) -> list[Path]:
-    """Run folders holding a lap-sim trace; the most complete (with tire traces) first."""
-    runs = [d for d in sorted(matlab_dir.glob("*")) if d.is_dir() and any((d / f).exists() for f in SIM_FILES)]
-    return sorted(runs, key=lambda d: not (d / "tire_trace.csv").exists())
+    """Run folders holding a lap-sim trace: DRS zone runs first (newest first), then reactive, then
+    fixed-aero baselines (run_names); unnamed folders last, the most complete (with tire traces) first."""
+    from active_aero_sim.run_names import parse  # noqa: PLC0415
+    order = {"ZONE": 0, "REACT": 1, "BASE": 2}
+
+    def key(d: Path):
+        p = parse(d.name)
+        return (order.get(p[1], 3), -p[0], p[2]) if p else (4, not (d / "tire_trace.csv").exists(), d.name)
+    return sorted((d for d in matlab_dir.glob("*") if d.is_dir() and any((d / f).exists() for f in SIM_FILES)), key=key)
 
 
 def _read(path: Path) -> dict[str, list[float]]:
@@ -98,7 +104,8 @@ class MatlabReplay:
         self.run = run_dir.name
         self.t = sim["Time_s"]
         self.duration_s = self.t[-1]
-        self.label = (f"MATLAB lap sim · {run_dir.name} · {self.duration_s:.1f} s lap · "
+        from active_aero_sim.run_names import label as run_label  # noqa: PLC0415
+        self.label = (f"MATLAB lap sim · {run_label(run_dir)} · {self.duration_s:.1f} s lap · "
                       "CALCULATED by the lap sim, nothing measured")
         dist = sim["Distance_m"]
         self.distance_m = dist

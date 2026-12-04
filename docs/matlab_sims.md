@@ -53,7 +53,7 @@ from sleeping on their own, but leave it plugged in.
   It prints the gains and saves `results/drs_workbench/runs/<name>/summary.md`. "DRS vs no hardware" is the number
   that decides whether DRS is worth fitting.
 - Each DRS-working lap is copied into the dashboard's replay list: **Pit wall → MATLAB sim →
-  `workbench_<track>_<name>`**. There the C supervisor runs with the same triggers.
+  `kr27-<NN><REACT|ZONE>-<track>` (labelled with its lap time and gain; see docs/decisions.md "How records are named")**. There the C supervisor runs with the same triggers.
 - Studies use every core and GB the computer can spare (`doctor` prints the number); `--workers N` overrides it.
 
 ## The switching study
@@ -109,7 +109,7 @@ workbench changes, the patch refuses to build.
 | `sim/active_aero_sim/matlab_env.py` | Finds MATLAB / workbench on any OS, keeps the computer awake | yes |
 | `Lap sim/drs_workbench/` | The workbench itself | **no**: kit zip |
 | `results/drs_workbench/{runs,studies,validate}/` | Outputs | no |
-| `car_data/matlab_simulated/workbench_*` | Runs copied for the dashboard replay | no |
+| `car_data/matlab_simulated/kr27-*` | Runs copied for the dashboard replay | no |
 
 A new team aero map: copy the current config in `config/workbench/` to a new dated file, change `aero`, record the
 values as a decision in `docs/decisions.md`, and point `matlab_env.CURRENT_CONFIG` at it. Then rerun

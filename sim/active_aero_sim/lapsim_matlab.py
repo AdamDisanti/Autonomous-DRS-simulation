@@ -30,6 +30,7 @@ from pathlib import Path
 
 from . import matlab_env
 from .lapsim import AeroMode, Triggers, ZoneSettings
+from .run_names import next_number, run_name, write_manifest
 from .zones import zones_from_lap
 from .matlab_env import ROOT, WORKBENCH, find_matlab, mq
 
@@ -127,7 +128,8 @@ def zone_map_from_trace(out_dir: Path, zs: ZoneSettings, brake_pct: float) -> li
     col = lambda k: [float(r[k]) for r in rows]  # noqa: E731
     zm = zones_from_lap(col("Distance_m"), col("Time_s"), [x / 100 for x in col("TPS_percent")],
                         [x / 100 for x in col("BPS_normalized_percent")], min_len_s=zs.min_len_s, throttle_on=0.30,
-                        brake_off=brake_pct / 100, lat_g=col("Ay_g"), max_lat_g=zs.map_max_lat_g or None)
+                        brake_off=brake_pct / 100, lat_g=col("Ay_g"), max_lat_g=zs.map_max_lat_g or None,
+                        min_gap_s=zs.min_gap_s)
     return [[round(a, 2), round(b, 2)] for a, b in zm.zones]
 
 
@@ -144,9 +146,15 @@ def _read_trace(out_dir: Path, max_pts: int = 700) -> dict | None:
             "ld": [1 if r.get("ActiveAeroMode") == "LD" else 0 for r in rows]}
 
 
-def export_replay(out_dir: Path, name: str, replay_root: Path = REPLAY_ROOT) -> Path:
+def run_strategy(cfg: dict) -> str:
+    """ZONE when the run used the DRS zone map, else REACT (run_names.STRATEGIES)."""
+    return "ZONE" if (cfg.get("timing") or {}).get("zone_map_enabled") else "REACT"
+
+
+def export_replay(out_dir: Path, name: str, replay_root: Path = REPLAY_ROOT, manifest: dict | None = None) -> Path:
     """Copy a finished workbench run (its 'active' lap) into the pit wall's MATLAB replay folder.
-    The workbench config goes with it, so the replay's supervisor uses the same DRS triggers."""
+    The workbench config goes with it, so the replay's supervisor uses the same DRS triggers.
+    `name` follows run_names (kr27-<NN><STRATEGY>-<track>); `manifest` fields go to its run.json."""
     import shutil
     src, dst = out_dir / "active", replay_root / name
     dst.mkdir(parents=True, exist_ok=True)
@@ -162,6 +170,11 @@ def export_replay(out_dir: Path, name: str, replay_root: Path = REPLAY_ROOT) -> 
             shutil.copyfile(out_dir / extra, dst / extra)
     for txt in sorted(src.glob("*_summary.txt"))[:1]:
         shutil.copyfile(txt, dst / "matlab_summary.txt")
+    cfg = json.loads((out_dir / "config.json").read_text())
+    zm = (cfg.get("timing") or {}).get("zone_map_m") or []
+    write_manifest(dst, source="MATLAB DRS workbench (patched)" if run_strategy(cfg) == "ZONE" else "MATLAB DRS workbench",
+                   workbench_output=str(out_dir.relative_to(ROOT)) if out_dir.is_relative_to(ROOT) else str(out_dir),
+                   zones=len([z for z in zm if z[0] >= 0]) or None, **(manifest or {}))
     return dst
 
 
@@ -192,7 +205,8 @@ class MatlabJob:
         with self._lock:
             if self._state["status"] == "running":
                 raise ValueError("a MATLAB check is already running")
-            out = OUT_ROOT / time.strftime("%Y%m%d_%H%M%S")
+            strategy = "ZONE" if zs else "REACT"
+            out = OUT_ROOT / run_name(next_number(strategy, OUT_ROOT, REPLAY_ROOT), strategy, track)
             out.mkdir(parents=True, exist_ok=True)
             cfg_path = out / "config.json"
             cfg_path.write_text(json.dumps(build_config(json.loads(BASE_CONFIG.read_text()), hd, ld, trig, track), indent=1))
@@ -222,7 +236,10 @@ class MatlabJob:
                       "trace": _read_trace(out / "active"), "run_s": self._clock() - t0,
                       "drs_mode": "zones" if zs else "reactive", "zones": zmap}
             try:  # make it watchable in the pit wall's MATLAB sim replay
-                result["replay_run"] = export_replay(out, f"workbench_{track}_{out.name}").name
+                result["replay_run"] = export_replay(out, out.name, manifest={
+                    "aero_map": "pit wall inputs", "inputs": self._state.get("inputs"), "lap_time_s": act["lap_time_s"],
+                    "locked_hd_lap_time_s": base["lap_time_s"], "gain_vs_locked_s": round(base["lap_time_s"] - act["lap_time_s"], 4),
+                    "converged": bool(act["converged"]), "made_by": "pit wall Check in MATLAB"}).name
             except Exception as e:  # noqa: BLE001 - the lap times still stand without the replay copy
                 result["replay_error"] = str(e)[:200]
             new = {"status": "done", "result": result}

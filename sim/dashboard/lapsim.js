@@ -11,6 +11,7 @@ const AERO_FIELDS = [["cl", "Cl", 0.05], ["cd", "Cd", 0.05], ["front_pct", "Fron
 const ZONE_FIELDS = [  // [key, label before, unit, step, min, max, tip]
   ["map_max_lat_g", "straights below", "g", 0.1, 0, 3, "Zone map: the reference (wings closed) lap must stay below this lateral g. 0 = power-on stretches incl. corners."],
   ["min_len_s", "at least", "s", 0.1, 0.1, 10, "Shortest stretch kept as a zone. Below ~0.4 s, openings get cancelled (kr27-03ZONE-iter)."],
+  ["min_gap_s", "apart ≥", "s", 0.5, 0, 10, "Zones closer than this keep only the longest one, so DRS doesn't close and re-open in under a second in S-bends (kr27-04ZONE-iter). 0 = off."],
   ["speed_kmh", "· open above", "km/h", 5, 0, 200, "Inside a zone, DRS opens above this speed"],
   ["throttle_pct", "throttle ≥", "%", 5, 0, 100, "... at or above this throttle"],
   ["ay_g", "below", "g", 0.1, 0, 3, "... below this lateral g (it still closes under braking / the exit gates)"],
@@ -251,7 +252,7 @@ function pollMatlab() {
       renderMatlab();
       if (st.status === "done" && L.cur) chart(L.cur);
       if (st.status === "done" && P.cat) {  // the run was exported to the replay list: refresh it
-        try { P.cat.matlab_runs = (await (await fetch("/api/pitwall/catalog")).json()).matlab_runs; } catch { /* next reload */ }
+        try { const c = await (await fetch("/api/pitwall/catalog")).json(); P.cat.matlab_runs = c.matlab_runs; P.cat.matlab_run_labels = c.matlab_run_labels; } catch { /* next reload */ }
       }
       if (st.status === "running") pollMatlab();
     } catch { pollMatlab(); }

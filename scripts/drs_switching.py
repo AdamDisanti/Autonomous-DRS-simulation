@@ -1,6 +1,6 @@
 """DRS switching study: when should DRS open and close, judged on lap time AND on how cleanly it switches.
 
-    aero.py matlab study switching --name 2026-12-04_switching     (or: python3 scripts/drs_study.py switching ...)
+    aero.py matlab study switching --name kr27-02SWITCH-iter     (or: python3 scripts/drs_study.py switching ...)
 
 Why: a lap-time-only search rewards opening for every scrap of straight. The workbench charges nothing
 for a switch, so the "best" settings open for ~0.3 s, the flaps arrive at LD and are told to close

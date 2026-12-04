@@ -24,7 +24,7 @@ Use `py aero.py ...` on Windows and `python3 aero.py ...` on macOS. All commands
 3. **Report** the table it prints (also in `results/drs_workbench/runs/<name>/summary.md`):
    - Lead with "DRS vs no hardware" per lap, and per endurance event (× about 10 laps).
    - Say the results are research estimates, and that LD values may be estimates.
-   - Tell the user the laps are watchable in the dashboard: Pit wall → MATLAB sim → `workbench_<track>_<name>`.
+   - Tell the user the laps are watchable in the dashboard: Pit wall → MATLAB sim → `kr27-<NN><REACT|ZONE>-<track>` (the run prints its name).
 4. **Studies** (trigger tuning, mass/actuator sweeps): `aero.py matlab study run|hardware|watch ...`.
    **When should DRS switch?** (opening delay, re-open lockout, lateral-g gate, DRS-zones benchmark; scores
    lap time *and* switching quality): `aero.py matlab study switching --name <date>_switching` (~1 h), then read

@@ -30,6 +30,19 @@ them directly: **`kr27-<NN><SUBJECT>-<kind>`**.
   - `tbc`: placeholder behavior to be confirmed
   - `iter`: a MATLAB study iteration
 
+**Simulation runs** you can replay on the pit wall (`car_data/matlab_simulated/`) use the same pattern
+with the DRS strategy and the track in place of the kind: **`kr27-<NN><STRATEGY>-<track>`**, e.g.
+`kr27-01ZONE-autocross`.
+- `ZONE`: DRS zones, the primary strategy (kr27-01ZONE-dec), with the reactive backup.
+- `REACT`: reactive thresholds only (the old strategy, kept as a reference).
+- `BASE`: fixed aero, no DRS (vehicle baseline).
+
+One run over both tracks shares its number (`kr27-02ZONE-autocross` and `kr27-02ZONE-endurance`). Each
+run folder has a `run.json` (strategy, aero map, lap time, gain vs locked HDF, date, how it was made), and
+the pit wall's run list shows that line. New runs are named automatically (`sim/active_aero_sim/run_names.py`);
+the same name is used for the raw workbench output in `results/drs_workbench/pitwall/`. Study folders in
+`results/drs_workbench/studies/` are named with their study ID (`kr27-04ZONE-iter`).
+
 Until 2026-12-04 these were numbered D1–D21 and P1–P23. The new IDs replace them everywhere (the old ones
 map one-to-one in the order of the tables below).
 
@@ -37,15 +50,16 @@ map one-to-one in the order of the tables below).
 
 | ID | Study folder (`results/drs_workbench/studies/`) | What it ran |
 |---|---|---|
-| kr27-01TRIG-iter | `2026-11-11_team2kg_round1` | DRS trigger settings, preliminary aero map (kr27-01AERO-dec), 2 kg **Results removed 2026-12-04** (preliminary aero map, superseded; the reactive reference kept is kr27-02TRIG-iter / kr27-03HW-iter / kr27-01SWITCH-iter). |
-| kr27-01HW-iter | `2026-11-11_hardware` | mass × actuator time × drag cut **Results removed 2026-12-04** (preliminary aero map, superseded; the reactive reference kept is kr27-02TRIG-iter / kr27-03HW-iter / kr27-01SWITCH-iter). |
-| kr27-02HW-iter | `2026-11-12_gap_70-80whp` | 70–80 whp gap study (instant actuator, power sweep, fixed wings) **Results removed 2026-12-04** (preliminary aero map, superseded; the reactive reference kept is kr27-02TRIG-iter / kr27-03HW-iter / kr27-01SWITCH-iter). |
-| kr27-02TRIG-iter | `2026-11-29_aoa_round1` | DRS trigger settings, AoA aero map (kr27-02AERO-dec) |
-| kr27-03HW-iter | `2026-11-29_aoa_hardware` | mass × actuator time × drag cut, AoA map |
-| kr27-01SWITCH-iter | `2026-12-04_switching` | lap time vs switching quality; perfect-preview DRS zones benchmark |
-| kr27-01ZONE-iter | `2026-12-04_zones` | distance-based DRS zones (kr27-01ZONE-dec): zone map, corner-exit gates, position error |
+| kr27-01TRIG-iter | `kr27-01TRIG-iter` (was `2026-11-11_team2kg_round1`) | DRS trigger settings, preliminary aero map (kr27-01AERO-dec), 2 kg **Results removed 2026-12-04** (preliminary aero map, superseded; the reactive reference kept is kr27-02TRIG-iter / kr27-03HW-iter / kr27-01SWITCH-iter). |
+| kr27-01HW-iter | `kr27-01HW-iter` (was `2026-11-11_hardware`) | mass × actuator time × drag cut **Results removed 2026-12-04** (preliminary aero map, superseded; the reactive reference kept is kr27-02TRIG-iter / kr27-03HW-iter / kr27-01SWITCH-iter). |
+| kr27-02HW-iter | `kr27-02HW-iter` (was `2026-11-12_gap_70-80whp`) | 70–80 whp gap study (instant actuator, power sweep, fixed wings) **Results removed 2026-12-04** (preliminary aero map, superseded; the reactive reference kept is kr27-02TRIG-iter / kr27-03HW-iter / kr27-01SWITCH-iter). |
+| kr27-02TRIG-iter | `kr27-02TRIG-iter` | DRS trigger settings, AoA aero map (kr27-02AERO-dec) |
+| kr27-03HW-iter | `kr27-03HW-iter` | mass × actuator time × drag cut, AoA map |
+| kr27-01SWITCH-iter | `kr27-01SWITCH-iter` | lap time vs switching quality; perfect-preview DRS zones benchmark |
+| kr27-01ZONE-iter | `kr27-01ZONE-iter` | distance-based DRS zones (kr27-01ZONE-dec): zone map, corner-exit gates, position error |
 | kr27-02ZONE-iter | `kr27-02ZONE-iter` | zones on straights only (reference lap below 0.6 / 1.0 g) and pre-close variants (evidence; kr27-01ZONE-dec keeps no pre-close) |
 | kr27-03ZONE-iter | `kr27-03ZONE-iter` | refinement: straights limit 0.8–1.2 g, zones ≥ 0.25–0.5 s, pre-close none/all, 150 ms actuator. **Result (endurance, no pre-close, 2 kg / 300 ms):** straights < 1.0 g, ≥ 0.5 s stays the default: +0.191 s vs locked, 0 cancelled, 2.7 s/lap rear-light cornering. < 0.8 g trades ~0.03 s for 40–60% less rear-light time (the balance-conservative option). < 1.2 g gains +0.017 s but adds rear-light time. Zones shorter than 0.4 s cause cancellations and unsettled laps. A 150 ms actuator adds ~0.03 s (+0.220). Autocross stays ≈ break-even vs no hardware (best −0.005 s). Same aero map as M3 Table 20. |
+| kr27-04ZONE-iter | `kr27-04ZONE-iter` | debounce: the default rule still re-opened DRS < 1 s after closing 4×/lap on endurance, in clusters of short straights. **Result:** a zone-map gap rule (zones ≥ 1 s apart, each cluster keeps its longest straight) cuts that to 1×/lap for 0.004 s (+0.187 vs +0.191); ≥ 2 s apart removes it for 0.045 s. A controller re-open lockout is worse (1 s lockout: still 4×, −0.018 s). Autocross was already clean. 1 s gap adopted as the default map rule. |
 
 New studies are named with their ID, e.g. `aero.py matlab study zones --name kr27-02ZONE-iter`.
 
@@ -71,7 +85,7 @@ New studies are named with their ID, e.g. `aero.py matlab study zones --name kr2
 | kr27-02TLM-dec | Live telemetry view (2026-11-05) | Live mode goes in **this repo's pit-wall dashboard**, alongside the DRS view. Sessions are recorded as CSV in the Apex Delta canonical format (`Lap sim/apex_delta/public/demo-real.csv` columns) so they still load in Apex Delta for MATLAB comparison. |
 | kr27-03TLM-dec | Pit wall + car data (2026-11-05) | Pit wall is a second tab in the dashboard, same styling. All car data lives in a local, gitignored `car_data/` folder that separates MoTeC-measured data from MATLAB-calculated data; the old `additional car data/` folder was merged in and deleted. Apex Delta (`Lap sim/apex_delta/`) is reference only; the DRS workbench (`Lap sim/drs_workbench/`) is the runnable MATLAB lap sim. |
 | kr27-01AERO-dec | Preliminary aero map + hardware targets (team, 2026-11-10) | **HD:** CL 4.01, CD 1.55, 48.5% front, A 1.102 m² (CL·A 4.419, CD·A 1.708 m²). **LD:** CL 2.54, CD 0.93, 64.8% front, A 1.0078 m² (CL·A 2.560, CD·A 0.937 m²). So LD cuts drag area 45.1% and downforce 42.1%; rear-axle downforce drops 60%, front 23%, and balance moves 16.3 points forward. **Actuator transition:** not yet determined; target ≈300 ms (F1-like), matching R.ACT.1. **Added mass:** 3 kg max, 2 kg preferred (R.SYS.1). Preliminary values from the aero group; the team believed they were in the earlier upload, but a 2026-11-10 search found only HD 4.01/1.55 (in 7 workbench presets, with different area, balance and LD). Confirmed 2026-11-11: front % is aero balance (share of total-car downforce on the front axle), and the reference area really changes between modes because the flaps move, so CL·A / CD·A per mode and the 45.1% drag-area cut stand. | `Lap sim/drs_workbench/configs/team-preliminary-2026-11-10*.json` |
-| kr27-02AERO-dec | Updated aero map from angle-of-attack sweeps (team, 2026-11-29) | **HDF:** CL 4.016, CD 1.577, 52% front, A 1.106 m² (CL·A 4.442, CD·A 1.744 m²). **LD (close estimate, not final):** CL 3.0, CD 1.0, 62% front, A 0.963 m² (CL·A 2.889, CD·A 0.963 m²). LD cuts drag area 44.8% and downforce 35.0%; balance moves 10 points forward. Supersedes kr27-01AERO-dec's aero values (kr27-01AERO-dec's actuator and mass targets still stand). First workbench runs: `results/drs_workbench/pitwall/aoa-sweep-2026-11-29_*`, replayable as `car_data/matlab_simulated/workbench_*_aoa-sweep-2026-11-29`. | Teammate's AoA sweep values, given 2026-11-29 |
+| kr27-02AERO-dec | Updated aero map from angle-of-attack sweeps (team, 2026-11-29) | **HDF:** CL 4.016, CD 1.577, 52% front, A 1.106 m² (CL·A 4.442, CD·A 1.744 m²). **LD (close estimate, not final):** CL 3.0, CD 1.0, 62% front, A 0.963 m² (CL·A 2.889, CD·A 0.963 m²). LD cuts drag area 44.8% and downforce 35.0%; balance moves 10 points forward. Supersedes kr27-01AERO-dec's aero values (kr27-01AERO-dec's actuator and mass targets still stand). First workbench runs: `results/drs_workbench/pitwall/aoa-sweep-2026-11-29_*`, replayable as `kr27-01REACT-autocross` / `kr27-01REACT-endurance`. | Teammate's AoA sweep values, given 2026-11-29 |
 | kr27-01ZONE-dec | DRS switching strategy (team, 2026-12-04) | **Distance/GPS DRS zones are the primary switching method**; the reactive thresholds sit behind them. Inside a mapped zone, DRS may open early on corner exit (zone gates: lateral g, throttle, a lower minimum speed, short debounce) instead of waiting for straight-line conditions. **No pre-closing:** a zone ending does not close DRS. Closing is on the defined braking threshold, plus the existing immediate stability/hold closes (lateral g, steering, yaw, throttle lift), never delayed. **Fallback** when position is invalid or no zone map is loaded: reactive thresholds with a long opening delay (study range 350–500 ms). Basis: `results/drs_workbench/studies/2026-12-04_switching` (lap-time-only settings start 53 openings per endurance lap with 31 cancelled; perfect-preview zones get about 3× the reactive switching gain at the same opening count). Numeric values stay simulation-only (kr27-01CFG-dec). Open: rear downforce drops about half in LD while balance moves 10 points forward, so the corner-exit lateral-g gate needs a deliberate, test-day-validated choice; brake sensing for the close trigger (only rear pressure is fitted, kr27-03SIG-tbc); position source and its CAN path (open decision 6); 2027 rules on automatic aero / GPS use. | User direction 2026-12-04 |
 | kr27-01CFG-dec | Thresholds | Real config (`config/controls_thresholds.json`) is all TBD, and the core refuses to leave POWER_ON_INIT with it. Demo values live only in `config/simulation_example_only.json`. |
 

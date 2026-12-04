@@ -1,6 +1,6 @@
 """Distance-based DRS zones study (decision kr27-01ZONE-dec): a fixed zone map, opening early on corner exit.
 
-    aero.py matlab study zones --name 2026-12-04_zones        (or: python3 scripts/drs_study.py zones ...)
+    aero.py matlab study zones --name kr27-05ZONE-iter        (or: python3 scripts/drs_study.py zones ...)
 
 The zone map is built the way the team would build it before an event: from a reference lap (here the
 workbench's locked-HD lap of the same course), not from perfect knowledge of the lap being driven. A zone is

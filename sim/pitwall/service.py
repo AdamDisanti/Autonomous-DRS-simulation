@@ -14,6 +14,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .channels import BY_ID, CATALOG, STATUS_NAMES
+from active_aero_sim.run_names import label as run_label
+
 from .matlab_source import MatlabReplay, find_runs
 from .mock_esp32 import INJECTIONS, TICK_MS, MockEsp32, default_source
 from .receiver import DEFAULT_BAUD, LiveTelemetry, LoopbackLink, SerialLink, SessionRecorder, UdpLink, list_serial_ports
@@ -226,6 +228,7 @@ class PitWallService:
             "alarms": {k: v for k, v in (self.config.get("pitwall_alarms") or {}).items() if not k.startswith("_")},
             "api_version": API_VERSION,
             "matlab_runs": self.matlab_runs(),
+            "matlab_run_labels": {r: run_label(self.car_data / "matlab_simulated" / r) for r in self.matlab_runs()},
             "aero": {k: (self.config.get("channels") or {}).get(k) for k in ("count", "hdf_position_deg", "ld_position_deg")},
             "speeds": SPEEDS,
             "ld_entry_kmh_range": LD_ENTRY_KMH_RANGE,

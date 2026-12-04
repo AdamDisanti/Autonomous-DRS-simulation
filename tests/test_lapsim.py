@@ -154,7 +154,7 @@ def test_exported_workbench_run_replays_with_its_triggers(tmp_path):
     from active_aero_sim.scenario import load_config
     from pitwall.matlab_source import MatlabReplay
     from pitwall.mock_esp32 import MockEsp32
-    sept = Path(__file__).resolve().parents[1] / "car_data" / "matlab_simulated" / "lap_sim_autocross_2026-09"
+    sept = Path(__file__).resolve().parents[1] / "car_data" / "matlab_simulated" / "kr27-02BASE-autocross"
     if not (sept / "sim_trace.csv").exists():
         pytest.skip("needs the local car_data/ MATLAB run")
     out = tmp_path / "check"
